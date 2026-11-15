@@ -6,7 +6,7 @@
 # zcode-autoresearch
 
 [![ZCode Plugin](https://img.shields.io/badge/ZCode-Plugin-0e7490?style=flat-square)](https://zcode.z.ai)
-[![Version](https://img.shields.io/badge/version-0.1.0-0e7490?style=flat-square)](plugin/.zcode-plugin/plugin.json)
+[![Version](https://img.shields.io/badge/version-0.2.0-0e7490?style=flat-square)](plugin/.zcode-plugin/plugin.json)
 [![CI](https://github.com/luochang212/zcode-autoresearch/actions/workflows/ci.yml/badge.svg)](https://github.com/luochang212/zcode-autoresearch/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-0e7490?style=flat-square)](LICENSE)
 [![zread](https://img.shields.io/badge/%E2%80%8B-zread-0e7490?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/luochang212/zcode-autoresearch)
@@ -39,7 +39,7 @@
 之后 agent 会引导完成 setup 并进入循环。
 
 > [!NOTE]
-> 已发布版本是 **v0.1.0**（见 [Releases](https://github.com/luochang212/zcode-autoresearch/releases)），官方 ZCode 市场提供的就是这一版。指向本仓库安装会跟随 `main`，其中可能包含尚未发布的改动。
+> 已发布版本是 **v0.2.0**（见 [Releases](https://github.com/luochang212/zcode-autoresearch/releases)），官方 ZCode 市场提供的就是这一版。指向本仓库安装会跟随 `main`，其中可能包含尚未发布的改动。
 
 ## 😇 护栏：怎么防止 agent 造假
 
@@ -63,7 +63,7 @@
 ├── openspec/         # openspec 规划：specs/ 是主规范，changes/ 是变更记录
 ├── adr/              # adr-kit 架构决策记录
 ├── assets/           # README 用图（banner 等）
-├── docs/research/    # 研究报告
+├── docs/             # 文档：研究报告（research/）、dashboard 设计（design/）、贡献与发布约定
 └── archived/         # 草稿本：外部仓库 clone 和临时资料，不入库
 ```
 
