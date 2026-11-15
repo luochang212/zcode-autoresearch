@@ -7,3 +7,5 @@ node_modules/
 .idea/
 # dsh-parallel-team 运行状态目录（工具自动创建，其 README 自述应被 git 忽略）
 .dsh/
+# workbuddy 运行状态目录（工具自动创建）
+.workbuddy/
