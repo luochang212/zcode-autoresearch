@@ -16,7 +16,7 @@
 - **实验记录表格与溢出治理**：账本 SHALL 为表格化行布局（状态药丸、metric 与 Δ 等宽数字右对齐、commit 以 monospace 徽标呈现、行 hover 轻微背景反馈）；描述等长字段 SHALL 可断行（`min-width: 0` + `overflow-wrap`）；超长描述与其它长文本值 SHALL 采用统一钳制语言——完整文本常驻 DOM，超出一行的值由 JS 钳制为单行并做右侧渐隐（mask），点击/Enter 展开；无 JS 时不钳制、全文可读，SHALL NOT 使用展开按钮或预览省略号复制文本；≤760px 视口下每行重排为紧凑布局（重排而非整体缩小），页面整体不得产生横向溢出；
 - **页脚定格信息**：左侧 `autoresearch · <日期>`（账本最后一条 run 的时间戳日期）；右侧 `<N> 次实验`，且当 `git rev-parse --short HEAD` 可用时 SHALL 附加 ` · 锚定 <短哈希>`（非 git 目录或命令失败时省略该段，渲染不失败）；≤760px 视口下页脚 SHALL 只保留左侧日期段。
 
-`export_dashboard` 工具 SHALL 额外支持 **live server 模式**：在本机 127.0.0.1 随机端口启动 HTTP 服务，提供 `/`（live HTML）、`/autoresearch.jsonl`（账本原文）与 `/events`（SSE）三个路由；`init_experiment` 与 `log_experiment` 写账本后 SHALL 广播 `jsonl-updated` 事件使浏览器自动刷新（刷新前后 SHALL 恢复滚动位置）；工具返回 SHALL 包含 live URL 与静态文件路径。live server 与 MCP server 同进程，路由处理 SHALL 容错：`/autoresearch.jsonl` 在账本文件不存在时 SHALL 返回 404（不抛未捕获异常）；SSE 广播对已断开/写失败的客户端 SHALL 容错并把它从广播列表剔除，任何单个请求或客户端故障都不得使 MCP server 进程崩溃。
+`export_dashboard` 工具 SHALL 额外支持 **live server 模式**：在本机 127.0.0.1 随机端口启动 HTTP 服务，提供 `/`（live HTML）、`/autoresearch.jsonl`（账本原文）与 `/events`（SSE）三个路由；`init_experiment`、`log_experiment` 与 `clear_experiments` 写账本或删账本后 SHALL 广播 `jsonl-updated` 事件使浏览器自动刷新（刷新前后 SHALL 恢复滚动位置；clear 是账本变更，live 页 SHALL NOT 在下次 init/log 前继续展示已清空的会话）；工具返回 SHALL 包含 live URL 与静态文件路径。live server 与 MCP server 同进程，路由处理 SHALL 容错：`/autoresearch.jsonl` 在账本文件不存在时 SHALL 返回 404（不抛未捕获异常）；服务 SHALL 校验请求 Host 头——仅 loopback 主机名（`127.0.0.1` / `localhost`）SHALL 获得响应，其它 Host SHALL 返回 403（127.0.0.1 绑定只挡局域网不挡浏览器，DNS rebinding 可借任意域名 Host 达到账本端点）；SSE 广播对已断开/写失败的客户端 SHALL 容错并把它从广播列表剔除，任何单个请求或客户端故障都不得使 MCP server 进程崩溃。
 
 #### Scenario: 导出成功
 
@@ -102,6 +102,16 @@
 
 - **WHEN** 一个 SSE 客户端异常断开后，账本写入触发 `jsonl-updated` 广播
 - **THEN** 广播对死客户端容错（跳过并剔除），MCP server 进程存活，其余客户端仍收到事件
+
+#### Scenario: clear 后 live 页立即刷新
+
+- **WHEN** live server 已启动且浏览器连接着 SSE，`clear_experiments` 删除账本
+- **THEN** live 页随广播立即刷新为空状态/404 后的新态，SHALL NOT 继续展示已清空的实验历史直到下次写入
+
+#### Scenario: 外来 Host 头被拒
+
+- **WHEN** 一个请求携带非 loopback 的 Host 头（如 DNS rebinding 攻击页面的 `Host: evil.example`）访问任一路由（含 `/autoresearch.jsonl`）
+- **THEN** 服务返回 403，账本内容不外泄；以 `127.0.0.1:<port>` 或 `localhost:<port>` 为 Host 的正常访问不受影响
 
 #### Scenario: 无实验数据
 
@@ -195,7 +205,7 @@ dashboard SHALL 突出 overall 改善幅度，显示指标名称、单位和方�
 
 ### Requirement: dashboard 输入防御与故障隔离
 
-dashboard 渲染 SHALL 对账本字段做运行时类型防御：最后一条 run 的 `timestamp` 不是字符串时 SHALL 省略日期，不得抛异常；是字符串时 SHALL 先 escape 再截取日期。live server SHALL 仅在读取与渲染成功后发送成功响应；请求处理 SHALL 捕获渲染/读取异常并返回 500，任何单个请求失败都不得使 MCP server 进程退出。
+dashboard 渲染 SHALL 对账本字段做运行时类型防御：最后一条 run 的 `timestamp` 不是字符串时 SHALL 省略日期，不得抛异常；是字符串时 SHALL 先 escape 再截取日期。账本为 append-only 且可手改，segment 字段（趋势图 `分段 N` 标注与汇总 meta 行）SHALL 与其它自由文本字段同样经 escapeHtml 转义后渲染，SHALL NOT 作为唯一例外直通 HTML/SVG。live server SHALL 仅在读取与渲染成功后发送成功响应；请求处理 SHALL 捕获渲染/读取异常并返回 500，任何单个请求失败都不得使 MCP server 进程退出。
 
 #### Scenario: 非字符串 timestamp 不炸渲染
 
@@ -206,6 +216,11 @@ dashboard 渲染 SHALL 对账本字段做运行时类型防御：最后一条 ru
 
 - **WHEN** 账本 timestamp 为包含 `<b>hi</b>` 的字符串
 - **THEN** 页面显示转义后的文本，不产生可执行 HTML
+
+#### Scenario: segment 字段中的 HTML 被转义
+
+- **WHEN** 账本 run 行的 segment 被手改为 `<img src=x onerror="bad()">` 并渲染 dashboard
+- **THEN** 页面与趋势图 SVG 中该值以转义文本呈现，SHALL NOT 出现可执行 HTML 或注入的标签
 
 #### Scenario: live 渲染异常返回 500 且进程存活
 
