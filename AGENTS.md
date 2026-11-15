@@ -11,7 +11,7 @@
 | `plugin/`        | 插件本体：`.zcode-plugin/`、`mcp/`（server + lib）、`hooks/`、`skills/`、`commands/`、`scripts/`、`tests/`                                                             | 可修改             |
 | `openspec/`      | `specs/`（主规范）、`changes/`（活动）、`changes/archive/`（已归档）                                                                                                   | 走 change 流程修改 |
 | `adr/`           | adr-kit 四文件夹生命周期：`implemented/`（现役决策，全文读）、`proposed/`（未落地提案）、`rejected/`（反模式记忆）、`archived/`（退役历史，普通 git 历史，勿静默手改） | 走 adrkit 追加     |
-| `docs/research/` | 研究报告（survey / field-test / pi-gap / next-steps）                                                                                                                  | 可补充             |
+| `docs/research/` | 研究报告（survey / field-test / pi-gap / next-steps / pi-parity-audit / zcode-source-verification / agent4sci-notes / change-queue-worth-fix）                         | 可补充             |
 | `assets/`        | README 用图（banner 等），SVG 源文件直接入库                                                                                                                           | 可修改             |
 | `archived/`      | 外部仓库 clone、临时资料与草稿（仓库的草稿本，往里丢东西不用犹豫）                                                                                                     | 可改、不进 git     |
 
@@ -58,7 +58,7 @@
 
 ## 设计约束（历史决策，改动需谨慎）
 
-- 平台不可行（勿再投入）：无限 auto-resume（zcode 无会话注入）、确定性 compaction（无 PreCompact 事件）、TUI widget/overlay（无 UI 扩展点）。这些方向的最终形态是 Stop 3 次窗口、memory-inject、有界 Cron 自唤醒与浏览器 dashboard（见 ADR-3/4/7）。
+- 平台不可行（勿再投入）：无限 auto-resume（zcode 无会话注入）、确定性 compaction（无 PreCompact 事件）、TUI widget/overlay（无 UI 扩展点）。这些方向的最终形态是 Stop 3 次窗口、memory-inject、有界 Cron 自唤醒与浏览器 dashboard（见 ADR-3/4/7；注意 ADR-8 已部分翻案：Desktop 有官方页面扩展点，MCP Apps 只读 dashboard 判定可行、待宿主 Release 接入，TUI overlay 判定不变）。
 - 信号均 advisory（plateau/doom-loop/drift 警告），除非属于明确硬校验（审计不变量、次级度量约束）。决策权留给 agent 与用户。
 - 护栏威胁模型 = 合作但会犯错的 Agent（ADR-11）：护栏语义是数据完整性 + 错误引导，非对抗防作弊；护栏类 change 须引现场事故证据，红队构造的纯假设旁路只留 known-boundary 文档不开 change；review 提问轴 help-first（哪里卡住 / 困惑 / 浪费轮次 / 信号读不懂）。
 

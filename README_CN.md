@@ -53,7 +53,7 @@
 | 次级度量约束      | 以内存或调用数换速度的 keep 不合法 | opt-in 的 `constraints: [{name, maxPct}]`，超界禁 keep                |
 
 > [!NOTE]
-> **已知边界**（平台限制，如实记录）：zcode 无会话注入 API，无法**无限** auto-resume；续跑靠 Stop 3 次窗口、人工触发，以及有界的 `CronCreate` 自唤醒（见 [`plugin/skills/autoresearch/references/unattended.md`](plugin/skills/autoresearch/references/unattended.md)）。无 compaction 事件，靠聚合摘要注入保住记忆；无 TUI widget，因此面板放在浏览器里。详见 [`docs/research/pi-gap-analysis.md`](docs/research/pi-gap-analysis.md)。
+> **已知边界**（平台限制，如实记录）：zcode 无会话注入 API，无法**无限** auto-resume；续跑靠 Stop 3 次窗口、人工触发，以及有界的 `CronCreate` 自唤醒（见 [`plugin/skills/autoresearch/references/unattended.md`](plugin/skills/autoresearch/references/unattended.md)）。无 compaction 事件，靠聚合摘要注入保住记忆（SessionStart 的 `compact` matcher 是预留位：zcode 声明了该枚举但当前不 dispatch，无副作用）；无 TUI widget，因此面板放在浏览器里。详见 [`docs/research/pi-gap-analysis.md`](docs/research/pi-gap-analysis.md)。
 
 ## 📁 仓库结构
 

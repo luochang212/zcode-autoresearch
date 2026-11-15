@@ -53,7 +53,7 @@ The biggest risk of an autonomous loop is the agent faking results to "score poi
 | Secondary metric constraints | A keep that trades memory or call count for speed is invalid | Opt-in `constraints: [{name, maxPct}]`; exceeding the bound blocks keep                                        |
 
 > [!NOTE]
-> **Known limits** (platform constraints, recorded honestly): zcode has no session-injection API, so _unbounded_ auto-resume is impossible; continuation relies on the 3-time Stop window, manual turns, and the bounded `CronCreate` self-wakeup (see [`plugin/skills/autoresearch/references/unattended.md`](plugin/skills/autoresearch/references/unattended.md)). There is no compaction event either; memory is preserved via aggregated-summary injection. No TUI widget exists, which is why the dashboard lives in the browser. See [`docs/research/pi-gap-analysis.md`](docs/research/pi-gap-analysis.md) for details.
+> **Known limits** (platform constraints, recorded honestly): zcode has no session-injection API, so _unbounded_ auto-resume is impossible; continuation relies on the 3-time Stop window, manual turns, and the bounded `CronCreate` self-wakeup (see [`plugin/skills/autoresearch/references/unattended.md`](plugin/skills/autoresearch/references/unattended.md)). There is no compaction event either; memory is preserved via aggregated-summary injection (the SessionStart hook's `compact` matcher is a reserved no-op — zcode declares the enum but never dispatches it). No TUI widget exists, which is why the dashboard lives in the browser. See [`docs/research/pi-gap-analysis.md`](docs/research/pi-gap-analysis.md) for details.
 
 ## 📁 Repository Structure
 

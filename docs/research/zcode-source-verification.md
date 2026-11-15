@@ -87,10 +87,11 @@ homepage/heroImage/examplePrompts(_i18n)/requiresPaidPlan` 等可选展示字段
    可引用更多上下文或做步数统计。现状够用，暂不动。
 2. **PreToolUse 支持 `updatedInput` 改写入参**：guard-frozen 理论上可「改写」而非
    「拒绝」，但 deny 语义更简单可预期，维持现状。
-3. **SessionStart `"compact"` 是预留枚举**：一旦未来版本实装压缩后触发，把插件
-   matcher 扩为 `startup|resume|compact` 即可让账本记忆在压缩后立即重注入。
-   这是 ADR-4 memory-inject 增强的天然延伸点。需要按 openspec change 流程实施
-   （行为变更 + 版本升级），待 PR #1 合并后评估。
+3. **SessionStart `"compact"` 是预留枚举**：插件 matcher 已由 change
+   `2026-10-28-pi-goal-contract-and-compact-session-start` 提前扩为
+   `startup|resume|compact`（本报告上节的源码实证仍然成立：compact 声明存在但
+   当前不 dispatch，保留无副作用）。一旦未来版本实装压缩后触发，账本记忆即可在
+   压缩后立即重注入——这是 ADR-4 memory-inject 增强的天然延伸点。
 4. **PostToolUse / PostToolUseFailure 事件存在**：可用于账本旁路富化（如自动
    捕获 run_experiment 的工具结果预览），当前账本路径已够，仅记录。
 5. **商店条目可选展示字段**：后续版本可为市场条目补 `displayName_i18n`、

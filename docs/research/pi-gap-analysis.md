@@ -149,4 +149,4 @@
 
 - pi 代码：`archived/pi-autoresearch/extensions/pi-autoresearch/index.ts`（触发 521-534/2949-3066、dashboard 2811-2943、生命周期 1464-1557）、`compaction.ts`、`hooks.ts`、`skills/autoresearch-{create,hooks,finalize}/`。
 - pi 效果：`api.npmjs.org/downloads`、`api.github.com/repos/davebcn87/pi-autoresearch`、Shopify/liquid PR #2056、simonwillison.net 2026-03-13。
-- 我方：`plugin/mcp/server.mjs`、`plugin/hooks/*`、`plugin/skills/autoresearch/*`。
+- 我方：`plugin/mcp/server.ts`（2026-08-28 由 .mjs 迁移 TS）、`plugin/hooks/*`、`plugin/skills/autoresearch/*`。
