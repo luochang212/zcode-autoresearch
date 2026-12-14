@@ -37,7 +37,7 @@ The prefixes are an advisory convention: the tools never validate them, and unta
 
 - To review suspected outliers, append `--omit RUN REASON` to `scripts/pareto.ts` after secondary objectives. Compare both frontiers before retesting. This does not invalidate a keep.
 
-- Before logging a costly discard you expect to revisit, optionally save only reviewed research files with `scripts/attempt.ts save LABEL FILE...` and note the label in ASI. Restore with `scripts/attempt.ts restore LABEL` on a clean tree, inspect and remeasure.
+- Before logging a costly discard you expect to revisit, prefer `log_experiment.save_attempt` with reviewed files, or save separately with `scripts/attempt.ts save LABEL FILE...` and note the label in ASI. Restore with `scripts/attempt.ts restore LABEL` on a clean tree, inspect and remeasure.
 
 - For a disputed gain, use `scripts/verify-pair.ts BASE CANDIDATE METRIC lower|higher` with matching prepared directories. Report wins, ties, losses and median gain separately from segment confidence.
 

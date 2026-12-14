@@ -12,7 +12,7 @@
 
 1. 添加市场：本地目录 / 本仓库地址。
 2. 在 **Settings → Plugin Management** 安装并启用 `autoresearch`。
-3. 插件提供：MCP 服务（5 个工具）、2 个 skill（`autoresearch` + `autoresearch-hooks`）、5 个命令、4 个 hook。启用插件即授予代码执行信任（官方约定）。
+3. 插件提供：MCP 服务（6 个工具）、2 个 skill（`autoresearch` + `autoresearch-hooks`）、5 个命令、4 个 hook。启用插件即授予代码执行信任（官方约定）。
 
 > 无第三方 npm 依赖：MCP server 与 hooks 均为 Node 标准库 TypeScript 脚本（Node ≥24，类型由 Node 原生剥离，无构建步骤）。
 >
@@ -46,15 +46,20 @@
 
 ## 工具（MCP）
 
-| 工具                | 作用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `init_experiment`   | 建立/重启实验 segment（名称、主度量、方向 lower/higher）；可选循环校准：`plateau_min_improvement` / `plateau_window`（贴近指标真实步长设置，避免平台期误报）与 `deterministic`（平台期切换为无进展计数、提示不再建议 repeat 复测）；`founding_commit: true` 把开段时已有的未提交工作折入段首提交（keep 不再夹带、discard 可恢复）                                                                                                                                                                                                                                                                                                   |
-| `run_experiment`    | 跑基准：`.auto/measure.sh` 存在时 `command` 可缺省（默认执行它），自由模式仍必填；计时、`METRIC name=value` 解析、10 行/4KB 截断回传、超时杀进程组、`repeat` 取中位数、执行 `before.sh` 钩子                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `log_experiment`    | 记录结果：keep 自动 `git commit`（`experiment:` 前缀）；discard/crash/checks_failed 自动回滚（noop 无改动可回；豁免会话状态 `.auto/`、`.zcode/` 与 dashboard）；以 `rolled_back`（restored_to 哈希 + 文件清单）显式回报 discard/crash 回滚；返回 baseline/best/delta/confidence（单位 × noise）/plateau/`runs_left` 与下一步提示；discard/checks_failed 落账且 segment 内存在带 rollback 理由的 discard 时返回 `revisit_nudge` 重访提示（有意重试时以 `asi.revisits_run: <run 号>` 标注，环境导致的 crash 以 `asi.infra: true` 标注，infra 行不计入 doom-loop 信号）；本次 confidence 同时快照写入账本 run 行；执行 `after.sh` 钩子 |
-| `export_dashboard`  | 起本地 live dashboard（127.0.0.1 + SSE 自动刷新）并写静态 HTML 兜底                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `clear_experiments` | 删除 `.auto/log.jsonl` 重置会话（其余 `.auto/` 文件全部保留）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 工具                 | 作用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `init_experiment`    | 建立/重启实验 segment（名称、主度量、方向 lower/higher）；可选循环校准：`plateau_min_improvement` / `plateau_window`（贴近指标真实步长设置，避免平台期误报）与 `deterministic`（平台期切换为无进展计数、提示不再建议 repeat 复测）；`founding_commit: true` 把开段时已有的未提交工作折入段首提交（keep 不再夹带、discard 可恢复）                                                                                                                                                                                                                                                                                                   |
+| `run_experiment`     | 跑基准：`.auto/measure.sh` 存在时 `command` 可缺省（默认执行它），自由模式仍必填；计时、`METRIC name=value` 解析、10 行/4KB 截断回传、超时杀进程组、`repeat` 取中位数、执行 `before.sh` 钩子                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `log_experiment`     | 记录结果：keep 自动 `git commit`（`experiment:` 前缀）；discard/crash/checks_failed 自动回滚（noop 无改动可回；豁免会话状态 `.auto/`、`.zcode/` 与 dashboard）；以 `rolled_back`（restored_to 哈希 + 文件清单）显式回报 discard/crash 回滚；返回 baseline/best/delta/confidence（单位 × noise）/plateau/`runs_left` 与下一步提示；discard/checks_failed 落账且 segment 内存在带 rollback 理由的 discard 时返回 `revisit_nudge` 重访提示（有意重试时以 `asi.revisits_run: <run 号>` 标注，环境导致的 crash 以 `asi.infra: true` 标注，infra 行不计入 doom-loop 信号）；本次 confidence 同时快照写入账本 run 行；执行 `after.sh` 钩子 |
+| `review_experiments` | 只读复盘最新段，列出基线、最佳保留、候选前沿、排除原因与已保存的补丁标签。可选 `secondary: ["rss_mb:lower"]`、`omit: [{run: 7, reason: "后台负载"}]`。不改变账本或待记账结果。                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `export_dashboard`   | 起本地 live dashboard（127.0.0.1 + SSE 自动刷新）并写静态 HTML 兜底                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `clear_experiments`  | 删除 `.auto/log.jsonl` 重置会话（其余 `.auto/` 文件全部保留）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 重复测量时，`repeat_summary` 给出主指标有效数、缺测数、执行失败数和中位绝对偏差（MAD）。失败和缺测可重叠，失败进程输出的有限值仍参与统计。先检查 `runs` 再判断改善。记账后可从 `repetitions` 复核逐次结果。
+
+对于非确定性基准，至少三次完整测量的改善不超过本轮 MAD 时，`verification_hint` 会提示复验。它不自动消耗预算。复盘中的 `best_keep` 是历史保留记录，`excluded` 表示当前比较证据不足。前沿还可包含已回滚的候选。
+
+回滚前可在 `log_experiment` 传入 `save_attempt: {label: "s1-r7", files: ["src/main.ts"]}`。仅指定已检查的研究文件。保存失败会停止回滚，可修正参数后重试记账。标签是保存时的记录，不保证补丁仍存在。
 
 ### 多目标复盘
 
@@ -65,6 +70,8 @@
 ### 独立配对复验
 
 运行 `node <插件目录>/scripts/verify-pair.ts 基线目录 候选目录 time_ms lower 6 300`。两目录需准备相同的 `.auto/measure.sh`、可选的 `.auto/checks.sh` 和 `.auto/evaluate.mjs`、输入和依赖。脚本在各自目录执行，可能产生副作用。方向填 `lower` 或 `higher`，配对数为 2–100 的偶数（默认 6），单脚本超时默认 300 秒。按 AB、BA 交替运行，`medianGain` 为原单位的配对改善中位数，正值代表候选更好。它不证明统计显著性，也不触发自动保留。
+
+命令末尾加 `--report result.json` 可新建报告，已有文件不会覆盖。`byOrder` 分列两种顺序的改善中位数；若 `orderSensitive` 为真，应稳定环境后复验。
 
 ### 在丢弃前保存候选
 
@@ -94,7 +101,7 @@ plugin/
 ├── .zcode-plugin/plugin.json   # manifest（userConfig: maxIterations / 超时）
 ├── .mcp.json                   # MCP stdio server 声明
 ├── mcp/
-│   ├── server.ts              # JSON-RPC 换行协议 + 5 个工具
+│   ├── server.ts              # JSON-RPC 换行协议 + 6 个工具
 │   └── lib/                    # 纯逻辑：experiment / ledger / git / validate / dashboard / dashboard-server / html / paths / bash / frozen / harness / spill / types
 ├── hooks/
 │   ├── hooks.json              # Stop / PreToolUse / UserPromptSubmit / SessionStart
