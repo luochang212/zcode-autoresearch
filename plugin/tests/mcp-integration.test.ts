@@ -2732,3 +2732,167 @@ test("Pareto excludes a discard when correctness checks actually failed", async 
     assert.equal(report.excluded[0].run, 1);
   });
 });
+
+test("review_experiments preserves pending results and separates failed runs from the frontier", async () => {
+  const cwd = tempRepo();
+  writeFileSync(
+    join(cwd, ".auto/measure.sh"),
+    "echo METRIC time_ms=42\necho METRIC mb=12\nif grep -q broken code.js; then exit 1; fi\n",
+  );
+  await withServer(cwd, async (s) => {
+    const review = (args: Record<string, unknown> = {}) =>
+      s.tool("review_experiments", args);
+    assert.equal((await review()).ok, false);
+    await s.tool("init_experiment", { name: "t", metric_name: "time_ms" });
+    appendFileSync(join(cwd, "code.js"), "// broken\n");
+    await runBenchmark(s);
+    assert.equal(
+      (
+        await s.tool("log_experiment", {
+          status: "discard",
+          metric: 42,
+          description: "failed",
+        })
+      ).ok,
+      true,
+    );
+    await runBenchmark(s);
+    const before = readFileSync(join(cwd, ".auto/log.jsonl"), "utf8");
+    const failed = await review();
+    assert.deepEqual(failed.frontier, []);
+    assert.deepEqual(failed.excluded, [
+      { run: 1, reason: "failed or ineligible" },
+    ]);
+    assert.equal(readFileSync(join(cwd, ".auto/log.jsonl"), "utf8"), before);
+    assert.equal(
+      (
+        await s.tool("log_experiment", {
+          status: "noop",
+          metric: 42,
+          description: "baseline",
+        })
+      ).ok,
+      true,
+    );
+    const args = {
+      secondary: ["mb:lower"],
+      omit: [{ run: 2, reason: "noise" }],
+    };
+    const report = await review(args);
+    assert.equal(report.ok, true);
+    const cli = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [join(ROOT, "scripts/pareto.ts"), "mb:lower", "--omit", "2", "noise"],
+        { cwd, encoding: "utf8" },
+      ),
+    );
+    assert.deepEqual(report.frontier, cli.frontier);
+    assert.deepEqual(report.sensitivity, cli.sensitivity);
+    assert.equal((await review({ secondary: ["time_ms:lower"] })).ok, false);
+    assert.equal((await review({ omit: [{ run: 1, reason: "" }] })).ok, false);
+  });
+});
+
+test("save_attempt survives rollback, preserves a pending observation on conflict and supports review", async () => {
+  const cwd = tempRepo();
+  await withServer(cwd, async (s) => {
+    await s.tool("init_experiment", { name: "t", metric_name: "time_ms" });
+    const log = (label: string, status = "discard") =>
+      s.tool("log_experiment", {
+        status,
+        metric: 42,
+        description: "retry",
+        save_attempt: { label, files: ["code.js"] },
+      });
+    const file = join(cwd, "code.js");
+    const original = readFileSync(file, "utf8");
+    appendFileSync(file, "// first\n");
+    await runBenchmark(s);
+    assert.equal((await log("sample", "keep")).ok, false);
+    assert.equal((await log("sample")).attempt_label, "sample");
+    assert.equal(readFileSync(file, "utf8"), original);
+    const patch = join(cwd, ".auto/attempts/sample.patch");
+    assert.match(readFileSync(patch, "utf8"), /first/);
+    appendFileSync(file, "// next\n");
+    await runBenchmark(s);
+    const conflict = await log("sample");
+    assert.equal(conflict.ok, false);
+    assert.match(String(conflict.error), /No rollback/);
+    assert.match(readFileSync(file, "utf8"), /next/);
+    assert.equal((await log("next")).run, 2);
+    const report = await s.tool("review_experiments", {});
+    assert.deepEqual(report.saved_attempts, [
+      { run: 1, label: "sample", status: "discard" },
+      { run: 2, label: "next", status: "discard" },
+    ]);
+    execFileSync(
+      process.execPath,
+      [join(ROOT, "scripts/attempt.ts"), "restore", "sample"],
+      { cwd },
+    );
+    assert.equal(readFileSync(file, "utf8"), original + "// first\n");
+  });
+});
+
+test("verification_hint compares complete repeats with the retained result in either direction", async () => {
+  const cwd = tempRepo();
+  writeFileSync(
+    join(cwd, ".auto/measure.sh"),
+    "n=$(cat .auto/n 2>/dev/null || echo 0); echo $((n+1)) > .auto/n; echo METRIC time_ms=$n\n",
+  );
+  await withServer(cwd, async (s) => {
+    const measure = (n: number, repeat: number) => {
+      writeFileSync(join(cwd, ".auto/n"), String(n));
+      return s.tool("run_experiment", { repeat });
+    };
+    for (const direction of ["lower", "higher"]) {
+      for (const deterministic of [false, true]) {
+        await s.tool("init_experiment", {
+          name: "hint",
+          metric_name: "time_ms",
+          direction,
+          deterministic,
+        });
+        const lower = direction === "lower";
+        const base = lower ? 50 : 30;
+        await measure(base, 1);
+        assert.equal(
+          (
+            await s.tool("log_experiment", {
+              status: "noop",
+              metric: base,
+              description: "baseline",
+            })
+          ).ok,
+          true,
+        );
+        appendFileSync(join(cwd, "code.js"), "// keep\n");
+        const strong = await measure(41, 3);
+        assert.equal(strong.verification_hint, undefined);
+        assert.equal(
+          (
+            await s.tool("log_experiment", {
+              status: "keep",
+              metric: 42,
+              description: "better",
+            })
+          ).ok,
+          true,
+        );
+        const review = await s.tool("review_experiments", {});
+        assert.equal((review.best_keep as { metric: number }).metric, 42);
+        const close = await measure(lower ? 40 : 42, 3);
+        if (deterministic) assert.equal(close.verification_hint, undefined);
+        else
+          assert.deepEqual(close.verification_hint, {
+            reference: 42,
+            gain: 1,
+            mad: 1,
+            advice:
+              "Gain is within this candidate's spread. Verify against the reference before claiming improvement.",
+          });
+      }
+    }
+  });
+});

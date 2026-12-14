@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // zcode-autoresearch MCP server (stdio, newline-delimited JSON-RPC).
-// Tools: init_experiment / run_experiment / log_experiment / export_dashboard / clear_experiments.
+// Tools: init_experiment / run_experiment / log_experiment / review_experiments / export_dashboard / clear_experiments.
 // Design: experiment/autoresearch + ADR-1 (MCP tools carry mechanism).
+import { attempt } from "./lib/attempt.ts";
+import { projectExperiments } from "./lib/review.ts";
 import { spawn } from "node:child_process";
 import type {
   ChildProcessByStdio,
@@ -139,6 +141,7 @@ interface RunToolArgs {
 }
 
 interface LogToolArgs {
+  save_attempt?: { label: string; files: string[] };
   status?: string;
   description?: unknown;
   metric?: unknown;
@@ -1276,7 +1279,7 @@ async function toolRunExperiment(
   // Advisory only (the keep-gate policy is unchanged): the agent decides what
   // a failed run is worth, but it decides with the fact on the table.
   const failedReps = runs.filter(
-    (r) => r.timed_out || r.exit_code !== 0,
+    (r) => r.timed_out || r.exit_code !== 0 || r.signal != null,
   ).length;
   let benchmarkWarning: string | null = null;
   if (failedReps > 0) {
@@ -1322,6 +1325,28 @@ async function toolRunExperiment(
     checks?.failed === true,
   );
 
+  const mad =
+    repeat > 1 && medianMetric != null
+      ? median(values.map((v) => Math.abs(v - medianMetric)))
+      : null;
+  const reference = state.best ?? state.baseline;
+  const gain =
+    reference != null && medianMetric != null
+      ? state.config.direction === "higher"
+        ? medianMetric - reference
+        : reference - medianMetric
+      : null;
+  const shouldVerify =
+    repeat >= 3 &&
+    values.length === repeat &&
+    failedReps === 0 &&
+    !driftWarn &&
+    (!checks || (checks.verdict && !checks.failed)) &&
+    gain != null &&
+    gain > 0 &&
+    mad != null &&
+    gain <= mad &&
+    !plateauOpts().deterministic;
   const ret = {
     ok: true,
     repeat,
@@ -1331,15 +1356,21 @@ async function toolRunExperiment(
         ? {
             measured: values.length,
             missing: runs.length - values.length,
-            failed: runs.filter(
-              (r) => r.timed_out || r.exit_code !== 0 || r.signal != null,
-            ).length,
-            mad:
-              medianMetric == null
-                ? null
-                : median(values.map((v) => Math.abs(v - medianMetric))),
+            failed: failedReps,
+            mad,
           }
         : undefined,
+    ...(shouldVerify
+      ? {
+          verification_hint: {
+            reference,
+            gain,
+            mad,
+            advice:
+              "Gain is within this candidate's spread. Verify against the reference before claiming improvement.",
+          },
+        }
+      : {}),
     exit_code: last.exitCode,
     signal: last.signal ?? null,
     duration_ms: last.durationMs,
@@ -1577,6 +1608,7 @@ async function toolLogExperiment(
     metric: status === "crash" ? null : metric,
     metrics: obs.metrics,
     repetitions: obs.repetitions,
+    ...(obs.timed_out || obs.exit_code !== 0 ? { benchmarkFailed: true } : {}),
     failedConstraint,
     commit: args.commit ?? null,
   };
@@ -1618,6 +1650,35 @@ async function toolLogExperiment(
       ok: false,
       error: `cannot verify working-tree state (git status failed: ${err instanceof Error ? err.message : String(err)}); no row written`,
     };
+  }
+  const save = args.save_attempt;
+  if (save !== undefined) {
+    if (
+      status === "keep" ||
+      status === "noop" ||
+      !save ||
+      typeof save.label !== "string" ||
+      !Array.isArray(save.files) ||
+      !save.files.length ||
+      save.files.some((file) => typeof file !== "string" || !file.trim())
+    ) {
+      return {
+        ok: false,
+        error:
+          "save_attempt requires a rollback status, label and nonempty list of reviewed files",
+      };
+    }
+    try {
+      attempt(cwd, "save", save.label, save.files);
+      entryPrelim.attemptLabel = save.label;
+    } catch (err) {
+      return {
+        ok: false,
+        error:
+          "Could not save attempt. No rollback performed. Retry log_experiment with corrected files or a fresh label. " +
+          String(err),
+      };
+    }
   }
   // Rollback bookkeeping for non-keep rows: what the restore disposed of
   // (rolledBack), where it landed (restoredTo), and what it could not restore
@@ -1815,6 +1876,7 @@ async function toolLogExperiment(
   return {
     ok: true,
     logged: true,
+    ...(entry.attemptLabel ? { attempt_label: entry.attemptLabel } : {}),
     run: entry.run,
     segment: nextState.segment,
     status,
@@ -1894,6 +1956,71 @@ async function toolClearExperiments() {
     ok: true,
     message: "cleared .auto/log.jsonl; start fresh with init_experiment",
   };
+}
+
+async function toolReviewExperiments(args: Record<string, unknown>) {
+  const state = sessionState();
+  if (!state.config)
+    return { ok: false, error: "No active experiment segment" };
+  const secondary = args.secondary === undefined ? [] : args.secondary;
+  const ignored = args.omit === undefined ? [] : args.omit;
+  if (
+    !Array.isArray(secondary) ||
+    secondary.some((x) => typeof x !== "string") ||
+    !Array.isArray(ignored)
+  )
+    return { ok: false, error: "Expected secondary and omit arrays" };
+  const omit = new Map<number, string>();
+  for (const item of ignored) {
+    if (
+      !item ||
+      !Number.isSafeInteger(item.run) ||
+      item.run < 1 ||
+      omit.has(item.run) ||
+      typeof item.reason !== "string" ||
+      !item.reason.trim()
+    )
+      return {
+        ok: false,
+        error: "Expected distinct positive run numbers and nonempty reasons",
+      };
+    omit.set(item.run, item.reason.trim());
+  }
+  try {
+    const report = projectExperiments(state, secondary, omit);
+    const best = state.runs.find(
+      (r) =>
+        r.status === "keep" && state.best != null && r.metric === state.best,
+    );
+    const baseline = state.runs.find(
+      (r) =>
+        r.status !== "crash" &&
+        state.baseline != null &&
+        r.metric === state.baseline,
+    );
+    const describe = (row?: LedgerRun) =>
+      row
+        ? {
+            run: row.run,
+            metric: row.metric,
+            commit: row.commit ?? null,
+            excluded: report.excluded.some((e) => e.run === row.run),
+          }
+        : null;
+    return {
+      ok: true,
+      ...report,
+      runs: state.runs.length,
+      baseline: describe(baseline),
+      best_keep: describe(best),
+      saved_attempts: state.runs
+        .filter((r) => r.attemptLabel)
+        .map((r) => ({ run: r.run, label: r.attemptLabel, status: r.status })),
+      plateau: state.plateau,
+    };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
 }
 
 async function toolExportDashboard() {
@@ -2007,6 +2134,20 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        save_attempt: {
+          type: "object",
+          description:
+            "Only for discard, crash or checks_failed. Before rollback save selected reviewed working changes against HEAD as a local patch. Never include unrelated or private files.",
+          properties: {
+            label: { type: "string", pattern: "^[a-zA-Z0-9_-]{1,80}$" },
+            files: {
+              type: "array",
+              minItems: 1,
+              items: { type: "string", minLength: 1 },
+            },
+          },
+          required: ["label", "files"],
+        },
         status: {
           type: "string",
           enum: RUN_STATUSES,
@@ -2041,6 +2182,32 @@ const TOOLS = [
     },
   },
   {
+    name: "review_experiments",
+    description:
+      "Read-only latest segment review. Compare baseline and best_keep with the measured frontier (including discarded attempts). Optional secondary objectives such as rss_mb:lower. Omit only for a sensitivity comparison. Never changes decisions.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        secondary: {
+          type: "array",
+          items: { type: "string" },
+          description: "Additional objectives as name:lower or name:higher",
+        },
+        omit: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              run: { type: "integer", minimum: 1 },
+              reason: { type: "string", minLength: 1 },
+            },
+            required: ["run", "reason"],
+          },
+        },
+      },
+    },
+  },
+  {
     name: "export_dashboard",
     description:
       "Render .auto/log.jsonl into a self-contained static HTML dashboard at autoresearch-dashboard.html, and host a live SSE page (auto-refreshing) on a local port. Call after experiments to get a human-readable progress report.",
@@ -2061,6 +2228,7 @@ const handlerFor: Record<
   init_experiment: toolInitExperiment,
   run_experiment: toolRunExperiment,
   log_experiment: toolLogExperiment,
+  review_experiments: toolReviewExperiments,
   export_dashboard: toolExportDashboard,
   clear_experiments: toolClearExperiments,
 };

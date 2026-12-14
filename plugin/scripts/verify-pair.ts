@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync, realpathSync, existsSync } from "node:fs";
+import { readFileSync, realpathSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { median, parseMetricLines } from "../mcp/lib/experiment.ts";
@@ -108,6 +108,18 @@ async function verify(args: string[]) {
     pairs.push({ order, ...values, gain });
   }
   const gains = pairs.map((p) => p.gain);
+  // Even counts guarantee at least one observation in each order.
+  const baseFirst = median(
+    pairs.filter((p) => p.order[0] === "base").map((p) => p.gain),
+  )!;
+  const candidateFirst = median(
+    pairs.filter((p) => p.order[0] === "candidate").map((p) => p.gain),
+  )!;
+  const medianGain = median(gains);
+  if (![baseFirst, candidateFirst, medianGain].every(Number.isFinite))
+    throw new Error("Non-finite median");
+  const orderSensitive = Math.sign(baseFirst) !== Math.sign(candidateFirst);
+
   return {
     metric,
     direction,
@@ -115,15 +127,37 @@ async function verify(args: string[]) {
     checks,
     evaluator,
     pairs,
-    medianGain: median(gains),
+    medianGain,
+    byOrder: { baseFirst, candidateFirst },
+    orderSensitive,
+    ...(orderSensitive
+      ? {
+          warning:
+            "Gain direction differs by execution order. Repeat under stable conditions before claiming improvement.",
+        }
+      : {}),
+    completedAt: new Date().toISOString(),
     wins: gains.filter((v) => v > 0).length,
     ties: gains.filter((v) => v === 0).length,
     losses: gains.filter((v) => v < 0).length,
   };
 }
-verify(process.argv.slice(2))
-  .then((result) => console.log(JSON.stringify(result, null, 2)))
-  .catch((error) => {
-    console.error(error.message);
-    process.exitCode = 1;
-  });
+async function main(args: string[]) {
+  let report: string | undefined;
+  if (args.includes("--report")) {
+    if (
+      args.indexOf("--report") !== args.length - 2 ||
+      !args.at(-1)?.endsWith(".json")
+    )
+      throw new Error("Use a trailing --report FILE.json");
+    report = args.splice(-2)[1];
+    if (existsSync(report)) throw new Error("Report already exists");
+  }
+  const json = JSON.stringify(await verify(args), null, 2);
+  if (report) writeFileSync(report, json + "\n", { flag: "wx", mode: 0o600 });
+  console.log(json);
+}
+main(process.argv.slice(2)).catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

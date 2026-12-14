@@ -47,6 +47,8 @@ export interface LedgerRun {
   description?: string;
   commit?: string | null;
   checksFailed?: boolean;
+  benchmarkFailed?: boolean;
+  attemptLabel?: string;
   /** Failed cost guard, replayed against measured baseline and row metrics. */
   failedConstraint?: { name: string; maxPct: number };
   /** Mechanical fact: the tree (session state excluded) at log time. */
