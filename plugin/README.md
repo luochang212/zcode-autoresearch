@@ -102,7 +102,7 @@ plugin/
 ├── .mcp.json                   # MCP stdio server declaration
 ├── mcp/
 │   ├── server.ts              # JSON-RPC line protocol + tools
-│   └── lib/                    # pure logic: experiment / ledger / git / validate / dashboard / dashboard-server / html / paths / bash / frozen / harness / spill / types
+│   └── lib/                    # pure logic: experiment / review / ledger / git / validate / dashboard / dashboard-server / html / paths / bash / frozen / harness / spill / types
 ├── hooks/
 │   ├── hooks.json              # Stop / PreToolUse / UserPromptSubmit / SessionStart
 │   ├── stop-continue.ts       # loop unfinished → block

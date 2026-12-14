@@ -102,7 +102,7 @@ plugin/
 ├── .mcp.json                   # MCP stdio server 声明
 ├── mcp/
 │   ├── server.ts              # JSON-RPC 换行协议 + 6 个工具
-│   └── lib/                    # 纯逻辑：experiment / ledger / git / validate / dashboard / dashboard-server / html / paths / bash / frozen / harness / spill / types
+│   └── lib/                    # 纯逻辑：experiment / review / ledger / git / validate / dashboard / dashboard-server / html / paths / bash / frozen / harness / spill / types
 ├── hooks/
 │   ├── hooks.json              # Stop / PreToolUse / UserPromptSubmit / SessionStart
 │   ├── stop-continue.ts       # 循环未结束 → block
