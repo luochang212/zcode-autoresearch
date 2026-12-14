@@ -40,5 +40,5 @@ jobs:
       - run: npm run fmt:check
       - run: npm run typecheck
       - run: npx adrkit validate
-      - run: npx openspec validate --specs --strict
+      - run: npx openspec validate --all --strict
       - run: npm test
