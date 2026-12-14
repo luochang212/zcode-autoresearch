@@ -82,6 +82,7 @@ import type {
   Direction,
   LedgerRun,
   PendingObservation,
+  Repetition,
   SessionState,
 } from "./lib/types.ts";
 
@@ -1219,15 +1220,7 @@ async function toolRunExperiment(
   const before = await runBeforeHook(state, state.runs.length + 1);
 
   const metricName = state.config?.metricName;
-  const runs: Array<{
-    run: number;
-    exit_code: number | null;
-    signal: NodeJS.Signals | null;
-    duration_ms: number;
-    timed_out: boolean;
-    metrics: Record<string, number>;
-    metric: number | null;
-  }> = [];
+  const runs: Repetition[] = [];
   let last: RunOutcome | null = null;
   for (let i = 0; i < repeat; i++) {
     last = await runCommand(rawCommand, timeoutMs);
@@ -1319,6 +1312,7 @@ async function toolRunExperiment(
   // quantitative story log_experiment can tell (binding gates below).
   writePending(
     {
+      repetitions: repeat > 1 ? runs : undefined,
       metric: medianMetric,
       metrics: aggMetrics,
       exit_code: last.exitCode,
@@ -1332,6 +1326,20 @@ async function toolRunExperiment(
     ok: true,
     repeat,
     runs: repeat > 1 ? runs : undefined,
+    repeat_summary:
+      repeat > 1
+        ? {
+            measured: values.length,
+            missing: runs.length - values.length,
+            failed: runs.filter(
+              (r) => r.timed_out || r.exit_code !== 0 || r.signal != null,
+            ).length,
+            mad:
+              medianMetric == null
+                ? null
+                : median(values.map((v) => Math.abs(v - medianMetric))),
+          }
+        : undefined,
     exit_code: last.exitCode,
     signal: last.signal ?? null,
     duration_ms: last.durationMs,
@@ -1568,6 +1576,7 @@ async function toolLogExperiment(
     // pollute baseline/best/confidence downstream.
     metric: status === "crash" ? null : metric,
     metrics: obs.metrics,
+    repetitions: obs.repetitions,
     failedConstraint,
     commit: args.commit ?? null,
   };
@@ -1657,8 +1666,8 @@ async function toolLogExperiment(
     asi,
     description,
     commit,
-    // audit trail: a checks_failed row carries the flag explicitly
-    ...(status === "checks_failed" ? { checksFailed: true } : {}),
+    // The verdict survives even when the agent chooses discard.
+    ...(cfgAudit.pendingChecksFailed === true ? { checksFailed: true } : {}),
     treeDirty: treeDirtyAtLog,
     ...(rollbackResidual.length > 0 ? { residual: rollbackResidual } : {}),
     timestamp: new Date().toISOString(),

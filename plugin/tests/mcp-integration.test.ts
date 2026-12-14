@@ -1293,6 +1293,37 @@ test("repeat>1 aggregates metrics to per-name medians", async () => {
     });
     assert.equal(r.median_metric, 42); // 41/42/43
     assert.deepEqual(r.metrics, { time_ms: 42, rss_mb: 120 }); // 110/120/130
+    assert.deepEqual(r.repeat_summary, {
+      measured: 3,
+      missing: 0,
+      failed: 0,
+      mad: 1,
+    });
+    const logged = await s.tool("log_experiment", {
+      status: "noop",
+      metric: 42,
+      description: "baseline",
+    });
+    assert.equal(logged.ok, true, JSON.stringify(logged));
+    const lastRow = () =>
+      JSON.parse(
+        readFileSync(join(cwd, ".auto", "log.jsonl"), "utf8")
+          .trim()
+          .split("\n")
+          .at(-1)!,
+      ) as Record<string, unknown>;
+    assert.deepEqual(lastRow().repetitions, r.runs);
+    const single = await s.tool("run_experiment", {
+      command: "bash .auto/measure.sh",
+    });
+    assert.equal(single.repeat_summary, undefined);
+    await s.tool("log_experiment", {
+      status: "noop",
+      metric: 44,
+      description: "slower",
+    });
+    assert.equal(lastRow().metric, 44);
+    assert.equal(lastRow().repetitions, undefined);
   });
 });
 
@@ -2653,5 +2684,51 @@ test("first measured baseline after crash still enforces cost constraints", asyn
       constraints: [{ name: "memory", maxPct: 105 }],
     });
     assert.match(String(r.error), /constraint violation/);
+  });
+});
+
+test("repeat summary separates missing readings from failed processes", async () => {
+  const cwd = tempRepo({ withMeasure: false });
+  await withServer(cwd, async (s) => {
+    await s.tool("init_experiment", { name: "t", metric_name: "time_ms" });
+    const r = await s.tool("run_experiment", { command: "exit 1", repeat: 2 });
+    assert.deepEqual(r.repeat_summary, {
+      measured: 0,
+      missing: 2,
+      failed: 2,
+      mad: null,
+    });
+  });
+});
+
+test("Pareto excludes a discard when correctness checks actually failed", async () => {
+  const cwd = tempRepo();
+  writeFileSync(
+    join(cwd, ".auto/measure.sh"),
+    "echo METRIC time_ms=42\necho METRIC mem=2\n",
+  );
+  writeFileSync(join(cwd, ".auto/checks.sh"), "exit 1\n");
+  await withServer(cwd, async (s) => {
+    await s.tool("init_experiment", { name: "t", metric_name: "time_ms" });
+    appendFileSync(join(cwd, "code.js"), "// broken\n");
+    const r = await s.tool("run_experiment", {
+      command: "bash .auto/measure.sh",
+    });
+    assert.equal((r.checks as Record<string, unknown>).failed, true);
+    const logged = await s.tool("log_experiment", {
+      status: "discard",
+      metric: 42,
+      description: "failed",
+    });
+    assert.equal(logged.ok, true);
+    const report = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [join(ROOT, "scripts/pareto.ts"), "mem:lower"],
+        { cwd, encoding: "utf8" },
+      ),
+    );
+    assert.deepEqual(report.frontier, []);
+    assert.equal(report.excluded[0].run, 1);
   });
 });
