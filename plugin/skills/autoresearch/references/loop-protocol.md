@@ -35,6 +35,14 @@ The prefixes are an advisory convention: the tools never validate them, and unta
 
 ## Noise
 
+- To review suspected outliers, append `--omit RUN REASON` to `scripts/pareto.ts` after secondary objectives. Compare both frontiers before retesting. This does not invalidate a keep.
+
+- Before logging a costly discard you expect to revisit, optionally save only reviewed research files with `scripts/attempt.ts save LABEL FILE...` and note the label in ASI. Restore with `scripts/attempt.ts restore LABEL` on a clean tree, inspect and remeasure.
+
+- For a disputed gain, use `scripts/verify-pair.ts BASE CANDIDATE METRIC lower|higher` with matching prepared directories. Report wins, ties, losses and median gain separately from segment confidence.
+
+- Inspect `repeat_summary.failed` and `missing` before claiming an improvement. Check individual `runs` and rerun an incomplete comparison. Within-candidate `mad` describes spread, not significance. Logged `repetitions` preserve the evidence.
+
 - **Re-measure with `repeat`**: if the metric is noisy (variance within ~10% of the delta you're chasing), call `run_experiment` with `repeat: 3` and log the returned `median_metric`. Never judge a change on a single sample when the delta is inside the noise band.
 - **Confidence is your calibration**: `log_experiment` returns `confidence` (MAD-based, green/yellow/red). Treat red/yellow improvements as **directional**: you may keep them, but mark them in the description; do not build the next hypothesis on top of a low-confidence gain without re-measuring.
 - **Prefer bigger moves**: a change that moves the metric by more than the noise floor beats many marginal ones.

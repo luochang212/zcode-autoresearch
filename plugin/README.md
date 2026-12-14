@@ -54,6 +54,22 @@ Or let the skill trigger on its own (descriptions containing "autoresearch", "au
 | `export_dashboard`  | Serve a live local dashboard (127.0.0.1 + SSE auto-refresh) and write a static HTML fallback                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `clear_experiments` | Delete `.auto/log.jsonl` and reset the session (all other `.auto/` files are kept)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
+For repeated measurements, `repeat_summary` reports finite primary readings, missing readings, failed executions and median absolute deviation (MAD). Failures can overlap with missing readings. Finite readings from failed processes still count. Inspect `runs` before interpreting gains. Logged rows retain these samples as `repetitions`.
+
+### Multi-objective review
+
+From the project root run `node <plugin-dir>/scripts/pareto.ts rss_mb:lower accuracy:higher`. The latest segment supplies the primary metric and direction. Specify at least one secondary objective. JSON lists the non-dominated `frontier` (including ties), `dominated` runs with a witness, and `excluded` runs with reasons. Failed or incomplete observations are excluded when recorded. Legacy rows only support aggregate review. Discarded candidates may have been rolled back. Neither Git nor the ledger is modified.
+
+For a sensitivity check, append `--omit 7 "background load"` to the Pareto command. Repeat for multiple eligible run numbers in the current segment. `sensitivity` lists reasons, the alternate frontier and changes (`entered`, `left`). This only affects the report.
+
+### Independent paired verification
+
+Run `node <plugin-dir>/scripts/verify-pair.ts BASE CANDIDATE time_ms lower 6 300` on two prepared directories. Use identical `.auto/measure.sh` and optional `.auto/checks.sh` and `.auto/evaluate.mjs`, inputs and dependencies. Scripts run in each directory and can have side effects. Specify `lower` or `higher`, an even pair count (2–100, default 6) and timeout per script in seconds (default 300). Alternating AB/BA reduces order bias. Positive median gain favors the candidate in original units. No significance claim or automatic keep.
+
+### Save a candidate before discard
+
+From the project root, before logging a discard, run `node <plugin-dir>/scripts/attempt.ts save s1-r7 src/main.ts`. List individual regular files relative to the research directory. This stores their full working changes against HEAD in `.auto/attempts/s1-r7.patch`. Review the files for unrelated or private content first. Keep patches local and remove them when no longer needed. Use `node <plugin-dir>/scripts/attempt.ts restore s1-r7` on a clean compatible tree. Review the diff and remeasure. Restore does not commit or update the index.
+
 ## Guardrails
 
 - **Benchmark locking**: when `.auto/measure.sh` exists, `run_experiment` only executes that script (validated after stripping env/time/nice wrappers and leading assignments; assignment values pass the same character whitelist, so `$(`/backtick smuggling is rejected).

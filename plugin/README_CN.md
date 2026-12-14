@@ -54,6 +54,22 @@
 | `export_dashboard`  | 起本地 live dashboard（127.0.0.1 + SSE 自动刷新）并写静态 HTML 兜底                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `clear_experiments` | 删除 `.auto/log.jsonl` 重置会话（其余 `.auto/` 文件全部保留）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
+重复测量时，`repeat_summary` 给出主指标有效数、缺测数、执行失败数和中位绝对偏差（MAD）。失败和缺测可重叠，失败进程输出的有限值仍参与统计。先检查 `runs` 再判断改善。记账后可从 `repetitions` 复核逐次结果。
+
+### 多目标复盘
+
+在项目根目录运行 `node <插件目录>/scripts/pareto.ts rss_mb:lower accuracy:higher`。主指标及方向自动取自最新实验段，至少指定一个次级指标。返回的 JSON 列出互有取舍的候选（`frontier`）、被其他轮次全面超越的方案（`dominated`）和无法比较的原因（`excluded`）。同分全部保留。失败、缺测或已记录重复样本不完整的轮次不参与比较。旧账本只能按已有聚合值分析。discard 可供重访，代码可能已回滚。脚本不修改 Git 或账本。
+
+在 Pareto 命令末尾加 `--omit 7 "后台负载异常"`，可重复指定当前段内可比较的轮次。`sensitivity` 列出原因、替代前沿和进入、退出轮次（`entered`、`left`）。仅影响本次报告。
+
+### 独立配对复验
+
+运行 `node <插件目录>/scripts/verify-pair.ts 基线目录 候选目录 time_ms lower 6 300`。两目录需准备相同的 `.auto/measure.sh`、可选的 `.auto/checks.sh` 和 `.auto/evaluate.mjs`、输入和依赖。脚本在各自目录执行，可能产生副作用。方向填 `lower` 或 `higher`，配对数为 2–100 的偶数（默认 6），单脚本超时默认 300 秒。按 AB、BA 交替运行，`medianGain` 为原单位的配对改善中位数，正值代表候选更好。它不证明统计显著性，也不触发自动保留。
+
+### 在丢弃前保存候选
+
+在项目根目录、记录 discard 之前运行 `node <插件目录>/scripts/attempt.ts save s1-r7 src/main.ts`，逐个列出相对研究目录的普通文件。脚本将这些文件相对 HEAD 的全部工作区差异保存到 `.auto/attempts/s1-r7.patch`。先检查是否夹带无关或私密内容。补丁仅供本地使用，用完自行清理。重访时在干净且兼容的工作区执行 `node <插件目录>/scripts/attempt.ts restore s1-r7`，检查差异并重新测量。恢复不会暂存或提交。
+
 ## 护栏
 
 - **基准锁定**：`.auto/measure.sh` 存在时，`run_experiment` 只执行该脚本（剥 env/time/nice 包装与前导赋值后校验；赋值前缀的值同走字符白名单，夹带 `$(`、反引号等元字符即拒绝）。
