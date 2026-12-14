@@ -25,7 +25,7 @@
 - **执行命令**：`run_experiment` 运行你编写的基准脚本 `.auto/measure.sh`，以及存在时的正确性门禁 `.auto/checks.sh`；
 - **自动执行 git 操作**：keep 时自动 `git commit`，discard/crash/checks_failed 时自动回滚（noop 无改动可回；会话状态 `.auto/`、宿主会话目录 `.zcode/` 与 `autoresearch-dashboard.html` 不参与 commit/回滚）；
 - **安装 ZCode hooks**：Stop（循环续跑）、PreToolUse（冻结文件写保护）、UserPromptSubmit（账本记忆注入）、SessionStart（续跑提示）；
-- **启动本地 HTTP dashboard**：`export_dashboard` 监听 127.0.0.1，以 Console 风格页面呈现全部实验历史（跨 segment 趋势、亮暗双主题）；
+- **启动本地 HTTP dashboard**：`export_dashboard` 监听 127.0.0.1，以 Console 风格页面呈现全部实验历史（跨段趋势仅比较指标名称、单位和方向相同的测量、亮暗双主题）；
 - **写入会话状态**：项目目录下的 `.auto/`（`log.jsonl`、`config.json`）。
 
 ## 用法
@@ -68,7 +68,8 @@
 - **止损**：连续失败达 `.auto/config.json` 的 `consecutiveFailures`（默认 3，可配）时提示停止。
 - **账本审计**：`log_experiment` 写入前校验不变量（keep 必须真实改进、discard 真改进须 failed guard、checks_failed 须有最近一次 run 的失败判定背书、事件顺序、commit 字段），且落账 metric 必须等于 `run_experiment` 的观测值——run 的观测快照持久化于 config.json、每次成功 log 消费（一次 run 对应一次 log；crash 仅在未观测到度量时有据；`pending*` 跨调用态在 segment 边界——`init_experiment`/`clear_experiments`——整体清除，上一 session 的观测不为本 session 背书），违规拒收；脏树上的 noop 携带显式警告；crash 未回滚禁止续跑。`.auto/config.json` 的 `auditBypass: true` 会同时跳过审计与次级度量约束（不推荐）。
 - **基准漂移检测**：`init_experiment` 记录 measure.sh/checks.sh 哈希，`run_experiment` 比对；基准中途变更时返回 `benchmark_drift` 警告（暴露基准改动，不静默接受不可比 metric）。
-- **次级度量约束**（opt-in）：`log_experiment` 支持 `constraints: [{name, maxPct}]`。keep 时校验次级度量不超首轮值的 maxPct%，超界拒收（"更快但重得多"的 keep 不合法）。
+- **执行顺序**：同一 MCP 服务按顺序处理工具调用。每个研究目录请只使用一个写入服务。即使开启 auditBypass，非法状态也会被拒绝。
+- **次级度量约束**（opt-in）：`log_experiment` 支持 `constraints: [{name, maxPct}]`。keep 时校验次级度量不超本段首条有效非 crash 主测量对应次级值的 maxPct%。超限时用相同 constraints 和 discard 落账并回滚。基线或本次缺测该指标时返回 skipped。
 
 ## 目录结构
 
