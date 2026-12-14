@@ -16,4 +16,4 @@
 
 ## 当前基线
 
-`v0.2.0`（annotated tag）。未发布改动用 `git diff v0.2.0..HEAD -- plugin/` 对比；每次发布后更新本节（基线只在此处维护，AGENTS.md 铁律 8 指向本文件）。
+`v0.3.0`（annotated tag）。未发布改动用 `git diff v0.3.0..HEAD -- plugin/` 对比；每次发布后更新本节（基线只在此处维护，AGENTS.md 铁律 8 指向本文件）。
