@@ -6,12 +6,12 @@
 
 ### Requirement: 从账本导出静态 dashboard
 
-`/autoresearch:export` 命令与 `export_dashboard` 工具 SHALL 读取 `.auto/log.jsonl`，生成自包含的静态 HTML（无外部网络依赖、无外部资源引用、零第三方运行时依赖），以 **Modern AI Research Console 风格**呈现全部实验历史：**hero 区**（无衬线会话标题开场；metric 名称/单位/方向元信息行；baseline → best 的大字排版与 overall 改善幅度，数字等宽 tabular-nums；下方为 **KPI 指标卡行**——实验总数 / 保留 / 回退 / 无改动 四张紧凑卡片，每张含清晰数字与标签，置信度判定（通过/偏弱/未过）以 `<verdict> <ratio>× 噪声` 形式小徽章呈现在 hero 元信息）、**单张度量趋势轨迹图**（覆盖全部有效 metric 点）、**实验记录表格**（全局序号/状态药丸/指标/Δ 相对基线/该轮改动/提交，该轮改动（description 字段）为主要阅读内容，长描述统一钳制语言）、页脚（`autoresearch · <最后 run 日期>` 与 `<N> 次实验 · 锚定 <短哈希>`）。呈现 SHALL 满足：
+`/autoresearch:export` 命令与 `export_dashboard` 工具 SHALL 读取 `.auto/log.jsonl`，生成自包含的静态 HTML（无外部网络依赖、无外部资源引用、零第三方运行时依赖），以 **Modern AI Research Console 风格**呈现全部实验历史：**hero 区**（无衬线会话标题开场；metric 名称/单位/方向元信息行；baseline → best 的大字排版与 overall 改善幅度，数字等宽 tabular-nums；下方为 **KPI 指标卡行**——实验总数 / 保留 / 回退 / 无改动 四张紧凑卡片，每张含清晰数字与标签，置信度判定（通过/偏弱/未过）以 `<verdict> <ratio>× 噪声` 形式小徽章呈现在 hero 元信息）、**单张度量趋势轨迹图**（覆盖与最新指标名称、单位、方向一致的有效 metric 点）、**实验记录表格**（全局序号/状态药丸/指标/Δ 相对基线/该轮改动/提交，该轮改动（description 字段）为主要阅读内容，长描述统一钳制语言）、页脚（`autoresearch · <最后 run 日期>` 与 `<N> 次实验 · 锚定 <短哈希>`）。呈现 SHALL 满足：
 
 - **设计 token 单一来源**：颜色/字体/间距/圆角/边框/阴影 SHALL 经 CSS 变量统一为单一 token 层，SHALL NOT 存在两代样式叠加互相覆盖；基色为深海军蓝（暗色基底）与暖白（亮色基底），Lava Red 仅作少量强调；状态色只表达语义（keep 绿、discard 橙、crash/checks_failed 红系、noop 中性灰）；
 - **深色优先双主题**：颜色 SHALL 经 CSS 变量定义并以 `prefers-color-scheme` 适配；深色（深海军蓝基底）为默认 token 集，亮色（暖白基底）经媒体查询覆盖，不依赖硬编码单主题色值；
-- **列表平铺、图表可标注边界**：实验记录表格 SHALL 呈现为单一平铺的 run 序列，config 行不产生分隔线、章节标题或分组（仅刷新标题与 metric/direction 口径）；Δ 统一相对全局首测基线；趋势轨迹图 SHALL 允许以边界虚线与 segment 序号标注呈现 segment 分界（这是跨 segment 轨迹的事实呈现，不是列表分组）；
-- **度量趋势轨迹图** SHALL 为内联 SVG（零外部依赖）：按全局顺序绘制全部有效 metric 点，视觉层级为——连线以弱化次级色细线呈现，keep 点放大实心（keep 绿），未保留点缩小空心（红环）；全局首测基线以虚线参考线标注；X 轴 SHALL 为「全局轮次」稀疏整数刻度（SHALL NOT 在每个数据点上标注序号文字，单点序号经悬停 tooltip 与原生 `<title>` 获取）；账本含多于一个 segment 时 SHALL 在边界处绘制竖虚线并以 `分段 N` 标注；图头 SHALL 附一句话语义说明（实心保留 · 空心未保留 · 虚线为分段边界 · 悬停看详情），图下 SHALL 附统计行（segment 数 · 轮次数 · keep 数 · 首轮→最优方向化差值）；全账本有效点少于 2 时不绘制；桌面（960×240）与移动（390×240，1:1 比例）两个变体 SHALL 同时渲染并以 CSS 按视口切换；
+- **列表平铺、图表可标注边界**：实验记录表格 SHALL 呈现为单一平铺的 run 序列，config 行不产生分隔线、章节标题或分组（仅刷新标题与 metric/direction 口径）；Δ 统一相对最新口径的首测基线；趋势轨迹图 SHALL 允许以边界虚线与 segment 序号标注呈现 segment 分界（这是跨 segment 轨迹的事实呈现，不是列表分组）；
+- **度量趋势轨迹图** SHALL 为内联 SVG（零外部依赖）：按全局顺序绘制与最新指标名称、单位、方向一致的有效 metric 点，视觉层级为——连线以弱化次级色细线呈现，keep 点放大实心（keep 绿），未保留点缩小空心（红环）；最新口径的首测基线以虚线参考线标注；X 轴 SHALL 为「全局轮次」稀疏整数刻度（SHALL NOT 在每个数据点上标注序号文字，单点序号经悬停 tooltip 与原生 `<title>` 获取）；账本含多于一个 segment 时 SHALL 在边界处绘制竖虚线并以 `分段 N` 标注；图头 SHALL 附一句话语义说明（实心保留 · 空心未保留 · 虚线为分段边界 · 悬停看详情），图下 SHALL 附统计行（segment 数 · 轮次数 · keep 数 · 首轮→最优方向化差值）；全账本有效点少于 2 时不绘制；桌面（960×240）与移动（390×240，1:1 比例）两个变体 SHALL 同时渲染并以 CSS 按视口切换；
 - **图表 tooltip**：趋势数据点 hover SHALL 展示实验编号、metric 值、Δ（方向化）与状态，数据全部来自真实账本记录；有 JS 时以页面内 tooltip 呈现，无 JS 时 SHALL 降级为原生 `<title>`（不得产生不可读或伪造数据）；
 - **实验记录表格与溢出治理**：账本 SHALL 为表格化行布局（状态药丸、metric 与 Δ 等宽数字右对齐、commit 以 monospace 徽标呈现、行 hover 轻微背景反馈）；描述等长字段 SHALL 可断行（`min-width: 0` + `overflow-wrap`）；超长描述与其它长文本值 SHALL 采用统一钳制语言——完整文本常驻 DOM，超出一行的值由 JS 钳制为单行并做右侧渐隐（mask），点击/Enter 展开；无 JS 时不钳制、全文可读，SHALL NOT 使用展开按钮或预览省略号复制文本；≤760px 视口下每行重排为紧凑布局（重排而非整体缩小），页面整体不得产生横向溢出；
 - **页脚定格信息**：左侧 `autoresearch · <日期>`（账本最后一条 run 的时间戳日期）；右侧 `<N> 次实验`，且当 `git rev-parse --short HEAD` 可用时 SHALL 附加 ` · 锚定 <短哈希>`（非 git 目录或命令失败时省略该段，渲染不失败）；≤760px 视口下页脚 SHALL 只保留左侧日期段。
@@ -66,7 +66,7 @@
 #### Scenario: config 行不产生分组
 
 - **WHEN** 账本含多个 segment（多条 config 行）
-- **THEN** 实验记录表格仍为单一平铺列表与单张轨迹图，不出现任何列表级分隔线或章节标题；标题与 metric/direction 口径取最新 config 行，每行 Δ 相对全局首测基线计算
+- **THEN** 实验记录表格仍为单一平铺列表与单张轨迹图，不出现任何列表级分隔线或章节标题；标题与 metric/direction 口径取最新 config 行，同口径行 Δ 相对最新口径的首测基线计算
 
 #### Scenario: 深色系统下可读
 
@@ -118,9 +118,14 @@
 - **WHEN** `.auto/log.jsonl` 不存在或为空
 - **THEN** 命令返回提示，不生成文件或生成空状态页（不渲染折线与 KPI 卡）
 
+#### Scenario: 切换指标、单位或方向
+
+- **WHEN** 切换指标、单位或方向
+- **THEN** SHALL 保留历史行及其原单位，异口径不算差值、不进趋势和 baseline、best、置信度。
+
 ### Requirement: dashboard 反映度量方向与判定语义
 
-导出内容 SHALL 按 direction 标注每个实验相对**全局首测基线**的改善/恶化（lower 时数值下降为改善），并区分 keep/discard/crash/checks_failed/noop 状态：keep 绿色、discard 橙色、crash 与 checks_failed 红色系、**noop 中性灰**（no-op 不是失败，不得使用失败红色）。状态以正式徽章呈现（等宽小字号、语义色文字 + 低饱和底、无旋转/装饰）。delta 恰为 0 的行 SHALL 渲染中性 `±0`（不得落入改善▲或恶化▼分支）。
+导出内容 SHALL 按 direction 标注每个同口径非 crash 实验相对**全局首测基线**的改善/恶化（lower 时数值下降为改善），并区分 keep/discard/crash/checks_failed/noop 状态：keep 绿色、discard 橙色、crash 与 checks_failed 红色系、**noop 中性灰**（no-op 不是失败，不得使用失败红色）。状态以正式徽章呈现（等宽小字号、语义色文字 + 低饱和底、无旋转/装饰）。delta 恰为 0 的行 SHALL 渲染中性 `±0`（不得落入改善▲或恶化▼分支）。
 
 #### Scenario: 状态着色与方向标注
 
@@ -148,7 +153,7 @@ dashboard（静态导出与 live 模式共用渲染层）SHALL 在 run 行携带
 
 ### Requirement: 全量历史渲染
 
-dashboard（静态导出与 live 模式共用渲染层）SHALL 渲染账本的全部历史而非仅当前 segment：以单一平铺序列呈现全部 run（config 行不产生视觉分组，仅刷新标题与 metric/direction 口径），hero 标题取最新 config 行的名称，baseline/best/overall 统计取全局口径（首测基线、全局 best、总改善幅度），置信度对全部有效 metric 值计算。首测基线与有效度量集合 SHALL 排除 crash 行——包括携带遗留占位 metric（如 0）的旧格式行（crash 测了 nothing，占位值不是测量；语义与 experiment-loop 的 crash 行回放排除一致），账本本身不改写。循环控制语义（`rebuildState` 的 plateau/doom/stop 判定）SHALL 不受影响，历史渲染只读账本，不参与 keep/discard 门禁。
+dashboard（静态导出与 live 模式共用渲染层）SHALL 渲染账本的全部历史而非仅当前 segment：以单一平铺序列呈现全部 run（config 行不产生视觉分组，仅刷新标题与 metric/direction 口径），hero 标题取最新 config 行的名称，baseline/best/overall 统计取与最新 config 的指标名、单位、方向相同的全局口径（首测基线、全局 best、总改善幅度），置信度对全部同口径有效 metric 值计算。首测基线与有效度量集合 SHALL 排除 crash 行——包括携带遗留占位 metric（如 0）的旧格式行（crash 测了 nothing，占位值不是测量；语义与 experiment-loop 的 crash 行回放排除一致），账本本身不改写。循环控制语义（`rebuildState` 的 plateau/doom/stop 判定）SHALL 不受影响，历史渲染只读账本，不参与 keep/discard 门禁。
 
 #### Scenario: 全局口径统计
 

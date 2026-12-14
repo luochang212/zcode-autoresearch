@@ -151,14 +151,19 @@
 
 #### Scenario: crash 未回滚禁续跑
 
-- **WHEN** 上一条 run 为 crash 且 `git status` 显示工作区有改动（除 `.auto/`）
+- **WHEN** 上一条 run 为 crash 且回滚留下 residual、`git status` 仍显示工作区有改动（会话状态除外）
 - **THEN** 工具拒绝开始，提示先回滚或清空会话
+
+#### Scenario: crash 已回滚干净后修改代码
+
+- **WHEN** crash 已回滚干净后修改代码
+- **THEN** SHALL 允许测量新方案，Git 状态不可读仍拒绝。
 
 ### Requirement: log_experiment 记录结果并执行 git 语义
 
 `log_experiment` 工具 SHALL 接受主度量值、status（keep/discard/crash/checks_failed/noop）、描述与可选次级度量；keep 时自动 stage 当前全部改动（**排除会话状态**：`.auto/` 与 `.zcode/` 会话目录、生成的 dashboard）并 commit（message 带 `experiment:` 前缀与结构化结果），非 keep（discard/crash/checks_failed）时丢弃工作区改动但豁免会话状态，noop 不回滚；记录追加到 `.auto/log.jsonl` 并回填真实短 hash。status=crash 时 metric SHALL 记为 null（不得写入占位 0）：crash 行不参与 baseline/best/置信度/平台期计算，避免污染后续 delta 显示。`status=checks_failed` SHALL 为**有据记录**：仅当最近一次 `run_experiment` 留下失败的 checks 判定（`pendingChecksFailed` 为 true）时 SHALL 接受，否则 SHALL 拒绝并提示正确状态（metric 未超保留值用 discard、benchmark 自身失败用 crash）；该门与 keep 门同层（位于审计之前、不受 `auditBypass` 影响）。`status=noop` 时若工作树脏（会话状态豁免口径），SHALL 在返回中携带显式 `warning`（advisory，不拒绝——脏可能是合法的用户文件）：noop 不回滚，脏树将进入下一轮测量。工具 SHALL 在记录后执行 `.auto/hooks/after.sh`（若存在且可执行），stdin 为单行 JSON：`{event:"after", cwd, run_entry, session}`，其中 `run_entry` SHALL 透传本条 run 的 `{run, status, metric, description, commit, asi}`（无 asi 时为 null）；`session` SHALL 含与 before 钩子一致的同一组字段（`{metric_name, direction, baseline_metric, best_metric, run_count, started_at_epoch, goal}`），`started_at_epoch` 为同一 segment 起始时刻的 epoch 秒（账本无 config 行时为 null）；`goal` 同前，为同一会话名；钩子失败 SHALL 不阻断记录，但 SHALL 以 `after_steer` 返回错误提示；每次触发 SHALL 向 `.auto/log.jsonl` 追加 `{type:"hook", stage:"after", …}` 观测条目。工具 SHALL 在写入前校验账本不变量与**次级度量约束**，违规 SHALL 拒绝写入并返回错误：
 
-- **次级度量约束**：当调用含 `constraints: [{ name, maxPct }]` 且 status=keep 时，工具 SHALL 校验该次级度量（来自本次 run 的 metrics 字典）不超过"当前 segment 首条 run 该度量值"的 maxPct%；超界 SHALL 拒收 keep（返回错误提示放宽约束或改判）；无 constraints 或非 keep 时不校验。
+- **次级度量约束**：当调用含 `constraints: [{ name, maxPct }]` 且 status=keep 时，工具 SHALL 校验该次级度量（来自本次 run 的 metrics 字典）不超过"当前 segment 首条有效非 crash 主测量对应的次级值"的 maxPct%；超界 SHALL 拒收 keep（返回错误提示放宽约束或改判）；discard 携带同样约束时 SHALL 以观测值重算，超限时记录约束作为丢弃改善的证据；缺测仍 skipped。非法状态 SHALL 在 Git 操作前拒绝，auditBypass 也不例外。
 
 #### Scenario: keep 自动提交
 
@@ -182,7 +187,7 @@
 
 #### Scenario: discard 真改进无 failed guard 被拒
 
-- **WHEN** agent 以 status=discard 调用且 metric 优于当前保留值、但上次 checks 未失败
+- **WHEN** agent 以 status=discard 调用且 metric 优于当前保留值、但上次 checks 未失败且未提供可验证的超限约束
 - **THEN** 工具拒绝写入并返回错误（提示真改进不应丢弃，或注明 checks 失败）
 
 #### Scenario: checks_failed 无判定被拒
@@ -197,12 +202,12 @@
 
 #### Scenario: 次级度量超界禁 keep
 
-- **WHEN** 调用含 `constraints: [{name: "memory_mb", maxPct: 105}]`，本次 run 的 memory_mb 为首条 run 的 110%
-- **THEN** 工具拒绝 keep 并返回错误（提示放宽约束或改判）
+- **WHEN** 调用含 `constraints: [{name: "memory_mb", maxPct: 105}]`，本次 run 的 memory_mb 为首条有效非 crash 主测量对应值的 110%
+- **THEN** 工具拒绝 keep 并返回错误（提示保留约束改判 discard）
 
 #### Scenario: 约束内 keep 通过
 
-- **WHEN** 调用含 `constraints: [{name: "memory_mb", maxPct: 105}]`，本次 run 的 memory_mb 为首条 run 的 100%
+- **WHEN** 调用含 `constraints: [{name: "memory_mb", maxPct: 105}]`，本次 run 的 memory_mb 为首条有效非 crash 主测量对应值的 100%
 - **THEN** keep 正常执行，返回中 constraints 状态为 pass
 
 #### Scenario: 无约束无校验
@@ -264,6 +269,11 @@
 
 - **WHEN** 上一次 run 的 checks 失败而 agent 试图以 keep 记录
 - **THEN** 工具拒绝 keep 并返回错误提示
+
+#### Scenario: 主指标改善但成本超限后携原约束 discard
+
+- **WHEN** 主指标改善但成本超限后携原约束 discard
+- **THEN** SHALL 回滚并保留可重放证据，不放行无据丢弃。
 
 ### Requirement: 会话状态豁免的统一集合与全覆盖
 
@@ -422,7 +432,12 @@
 
 ### Requirement: finalize 将保留实验整理为独立分支
 
-`/autoresearch:finalize` 命令 SHALL 引导 agent 把账本中的 kept 实验按文件依赖分组，并通过 `scripts/finalize.sh` 从基线为每组创建独立分支（`autoresearch/<goal>/NN-<slug>`）。脚本 SHALL 以**增量口径**计算各组文件集：第 i 组的文件集为 `git diff --name-status <上一组 last_commit 或 merge-base> <本组 last_commit>`（剔除会话文件），查重校验与分支构造 SHALL 复用同一增量集合，故第 N 个分支只含本组改动。组内 status=D 的文件 SHALL 以删除语义落入分支（`git rm`），不得因 pathspec 错误失败。脚本 SHALL 验证各分支文件并集与原分支一致（剔除会话文件）；构造阶段的任何失败（含分支名冲突、verify 失败）SHALL 触发完整回滚，先恢复原分支再删除本次已建分支，不产生残留分支，修复输入后可立即重跑。`groups.json` 路径 SHALL 支持裸相对路径（相对调用者 cwd），解析经参数传递而非字符串插值，不受路径中引号影响；文件名含空格 SHALL 被正确处理（NUL 分隔枚举 + 整行比对）。
+`/autoresearch:finalize` 命令 SHALL 引导 agent 把账本中的 kept 实验按文件依赖分组，并通过 `scripts/finalize.sh` 从基线为每组创建独立分支（`autoresearch/<goal>/NN-<slug>`）。脚本 SHALL 以**增量口径**计算各组文件集：第 i 组的文件集为 `git diff --name-status <上一组 last_commit 或 merge-base> <本组 last_commit>`（剔除会话文件），查重校验与分支构造 SHALL 复用同一增量集合，故第 N 个分支只含本组改动。组内 status=D 的文件 SHALL 从临时索引移除，不得因 pathspec 错误失败。脚本 SHALL 在建分支前验证末组快照与 HEAD 的非会话内容一致，再验证各分支文件并集与原分支一致（剔除会话文件）；构造阶段的任何失败（含分支名冲突、verify 失败）SHALL 触发完整回滚，保持原分支不动并删除本次已建分支，不产生残留分支，修复输入后可立即重跑。`groups.json` 路径 SHALL 支持裸相对路径（相对调用者 cwd），解析经参数传递而非字符串插值，不受路径中引号影响；文件名含空格 SHALL 被正确处理（NUL 分隔枚举 + 整行比对）。
+
+#### Scenario: 漏掉同路径的后续修改
+
+- **WHEN** 末组快照覆盖所有路径但缺少后续非会话内容
+- **THEN** 在创建分支前报错，不发布旧内容
 
 #### Scenario: 分组整理
 
@@ -448,6 +463,11 @@
 
 - **WHEN** 组内改动文件路径含空格
 - **THEN** 文件被作为整体处理，分支内容与 overlap 校验均正确
+
+#### Scenario: 分组遗漏末尾删除提交且本地有同名未跟踪文件
+
+- **WHEN** 分组遗漏末尾删除提交且本地有同名未跟踪文件
+- **THEN** SHALL 保留原文件，验证和分组均按删除与新增拆解重命名。
 
 ### Requirement: 钩子教学与示例资产
 
@@ -549,7 +569,7 @@ doom-loop 检测 SHALL 将 `asi.infra === true` 的 run 行排除在检测窗口
 
 ### Requirement: 实验工具入口前置条件与段边界
 
-`run_experiment` SHALL 要求存在 active session（账本中存在 config 行）；无 session 时 SHALL 在任何 benchmark 执行或配置写入前返回明确错误。`patchSessionConfig` SHALL 在写 `.auto/config.json` 前创建 `.auto/` 目录。`clear_experiments` 在账本不存在时 SHALL 幂等返回成功且不写文件；存在账本时 SHALL 删除账本并重置 `pendingChecksFailed` 与 `autoresearchOff`。`rebuildState` 遇到 config 行 SHALL 重置 `consecutiveFailures`、`lastRun`，使新 segment 的连败与 before-hook last_run 不继承上一段；checks 判定的跨调用载体是 config 的 `pendingChecksFailed`（其边界行为由「跨调用 pending 态的边界重置」requirement 管辖），rebuildState 不再维护冗余的行级 checks 标记。crash+脏树审计门（「上一 run 为 crash 且工作树未回滚 → 拒绝 run」）SHALL 以**账本全局最后一条 run 行**为判据，不因 config 行（segment 边界）豁免：脏树是物理状态，`init_experiment` 开新 segment 不能把它洗掉；为此会话状态 SHALL 额外维护一个不随 config 行重置的「全局最后一条 run」视图（before-hook 的 `last_run` 仍按 segment 作用域重置，语义不变）。
+`run_experiment` SHALL 要求存在 active session（账本中存在 config 行）；无 session 时 SHALL 在任何 benchmark 执行或配置写入前返回明确错误。`patchSessionConfig` SHALL 在写 `.auto/config.json` 前创建 `.auto/` 目录。`clear_experiments` 在账本不存在时 SHALL 幂等返回成功且不写文件；存在账本时 SHALL 删除账本并重置 `pendingChecksFailed` 与 `autoresearchOff`。`rebuildState` 遇到 config 行 SHALL 重置 `consecutiveFailures`、`lastRun`，使新 segment 的连败与 before-hook last_run 不继承上一段；checks 判定的跨调用载体是 config 的 `pendingChecksFailed`（其边界行为由「跨调用 pending 态的边界重置」requirement 管辖），rebuildState 不再维护冗余的行级 checks 标记。crash+脏树审计门（「上一 run 为 crash 且账本记录了回滚残留、工作树仍脏 → 拒绝 run」）SHALL 以**账本全局最后一条 run 行**为判据，不因 config 行（segment 边界）豁免：脏树是物理状态，`init_experiment` 开新 segment 不能把它洗掉；为此会话状态 SHALL 额外维护一个不随 config 行重置的「全局最后一条 run」视图（before-hook 的 `last_run` 仍按 segment 作用域重置，语义不变）。
 
 #### Scenario: 未 init 时 run 被拒
 
@@ -568,8 +588,13 @@ doom-loop 检测 SHALL 将 `asi.infra === true` 的 run 行排除在检测窗口
 
 #### Scenario: re-init 不解除 crash+脏树审计门
 
-- **WHEN** 上一条 run 为 crash 且工作树有未回滚改动，agent 调用 `init_experiment` 开新 segment 后再调用 `run_experiment`
+- **WHEN** 上一条 run 为 crash 且账本记录了回滚残留、工作树仍脏，agent 调用 `init_experiment` 开新 segment 后再调用 `run_experiment`
 - **THEN** `run_experiment` 仍拒绝（audit: unrolled-back working-tree changes），直到脏树被回滚（discard/crash 记账或手工恢复）
+
+#### Scenario: 同一服务收到 run 后紧接 init
+
+- **WHEN** 同一服务收到 run 后紧接 init
+- **THEN** 工具 SHALL 按接收顺序执行，观测和 checks 判定一起写入或消费，旧观测不得用于新段。
 
 ### Requirement: 首条 keep 与 segment baseline 一致
 
@@ -735,7 +760,7 @@ harness 可编辑面（`.auto/prompt.md`、`.auto/ideas.md`、`.auto/experience.
 
 ### Requirement: 实验提交隔离仓库钩子
 
-keep 的自动提交与 finalize 的整理提交 SHALL 以 `--no-verify` 隔离目标仓库自身的 git 钩子（husky/lint-staged 类 pre-commit 会改写暂存内容或拒绝提交，破坏「commit 恰好描述本次实验」的不变量）。提交失败时 SHALL 把 git 的 stderr 附进抛出的错误信息（不得以 `stdio: "ignore"` 吞掉诊断）。
+keep 的自动提交 SHALL 以 `--no-verify`、finalize 的整理提交 SHALL 以 `git commit-tree` 隔离目标仓库自身的 git 钩子（husky/lint-staged 类 pre-commit 会改写暂存内容或拒绝提交，破坏「commit 恰好描述本次实验」的不变量）。提交失败时 SHALL 把 git 的 stderr 附进抛出的错误信息（不得以 `stdio: "ignore"` 吞掉诊断）。
 
 #### Scenario: pre-commit 钩子不改写实验提交
 
