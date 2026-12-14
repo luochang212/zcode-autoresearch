@@ -9,7 +9,8 @@ The complete, unambiguous contract for one experiment iteration and its failure 
 3. **Modify**: exactly one logical change, inside the agreed scope. No unrelated edits: a mixed diff makes keep/discard meaningless.
 4. **Run**: `run_experiment`. Only `.auto/measure.sh` runs when it exists. Timeout default 600s.
 5. **Decide**: compare the returned `metric` against the **current best** (the `best` field in the log result — the ratchet line; the segment `baseline` only seeds it before the first keep):
-   - **improved (beats the current best)** → `log_experiment` `status:"keep"`. The tool auto-commits (`experiment: <desc>` + Result JSON). The audit enforces this exactly: a keep that does not beat the current best is rejected, and so is a discard whose metric beats it.
+   - **improved (beats the current best)** → `log_experiment` `status:"keep"`. The tool auto-commits (`experiment: <desc>` + Result JSON). The audit enforces this exactly: a keep that does not beat the current best is rejected, and an improved result needs evidence to discard.
+   - **improved but over a secondary cost limit** → retry the rejected log with `status:"discard"` and the same `constraints` before running again. The server verifies the overrun and rolls back. Do not claim a checks failure.
    - **equal or worse** → `status:"discard"`. Working tree is reverted, `.auto/` survives. A run between the baseline and the current best is still a discard — it improves on the baseline but not on the champion.
    - **exit_code ≠ 0 / timed_out with nothing measured** → `status:"crash"` (metric null). Same revert. If the benchmark printed a valid `METRIC` line before dying, the tool rejects `crash` ("measured something") — log the observed value as `discard`/`keep` instead.
    - **checks.failed** → `status:"checks_failed"`. Same revert; never keep.

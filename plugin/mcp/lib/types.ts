@@ -36,6 +36,8 @@ export interface LedgerRun {
   description?: string;
   commit?: string | null;
   checksFailed?: boolean;
+  /** Failed cost guard, replayed against measured baseline and row metrics. */
+  failedConstraint?: { name: string; maxPct: number };
   /** Mechanical fact: the tree (session state excluded) at log time. */
   treeDirty?: boolean;
   /** Working-tree residue a rollback could not restore (absent = clean). */

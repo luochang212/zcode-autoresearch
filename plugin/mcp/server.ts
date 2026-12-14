@@ -60,7 +60,13 @@ import {
 } from "./lib/git.ts";
 import { renderDashboard } from "./lib/dashboard.ts";
 import { resolveWorkCwd } from "./lib/paths.ts";
-import { validateLedger } from "./lib/validate.ts";
+import {
+  validateLedger,
+  isRunStatus,
+  RUN_STATUSES,
+  measuredBaseline,
+  costLimit,
+} from "./lib/validate.ts";
 import {
   currentHarnessHashes,
   diffHarnessEdits,
@@ -76,7 +82,6 @@ import type {
   Direction,
   LedgerRun,
   PendingObservation,
-  RunStatus,
   SessionState,
 } from "./lib/types.ts";
 
@@ -657,33 +662,12 @@ function resetPendingState(): void {
   if (touched) writeSessionConfigAtomic(cfgPath, cfg);
 }
 
-/**
- * Persist the checks outcome of the latest run_experiment so log_experiment's
- * keep gate works even across an MCP server restart (pi `runtime.lastRunChecks`
- * equivalent, but on disk). `failed` is true only when checks produced a verdict and it was negative; a checks script that never produced a verdict (not executed / killed) is infra and must not veto keeps.
- */
-function setPendingChecksFailed(failed: boolean): void {
-  patchSessionConfig({ pendingChecksFailed: failed });
-}
-
-function pendingChecksFailed(): boolean {
-  return readSessionConfig(projectCwd).pendingChecksFailed === true;
-}
-
-/**
- * Observation snapshot of the latest run_experiment (see PendingObservation):
- * run_experiment is the loop's only observer, and before this snapshot its
- * observation died with the response — everything quantitative in the ledger
- * was agent transcription. Same persistence mechanics as pendingChecksFailed
- * (config.json, restart-survivable); overwritten by the next run, consumed by
- * every successful log.
- */
-function setPendingObservation(o: PendingObservation | null): void {
-  patchSessionConfig({ pendingObservation: o });
-}
-
-function readPendingObservation(): PendingObservation | null {
-  return readSessionConfig(projectCwd).pendingObservation ?? null;
+// One atomic config replacement per observation, including its checks verdict.
+function writePending(
+  pendingObservation: PendingObservation | null,
+  pendingChecksFailed = false,
+) {
+  patchSessionConfig({ pendingObservation, pendingChecksFailed });
 }
 
 /**
@@ -1171,7 +1155,7 @@ async function toolRunExperiment(
         error: `audit: cannot verify working-tree state (git status failed: ${err instanceof Error ? err.message : String(err)}); resolve git before starting a new experiment`,
       };
     }
-    if (treeDirty) {
+    if (treeDirty && lastRun.residual?.length) {
       return {
         ok: false,
         error: `audit: last run was ${lastRun.status} with unrolled-back working-tree changes; revert first (or /autoresearch:clear) before starting a new experiment`,
@@ -1250,17 +1234,13 @@ async function toolRunExperiment(
     if (last.spawnError) {
       // Nothing executed, but the attempt is still an observation ("tried
       // and failed") — persist it so an honest crash can be attested.
-      setPendingObservation({
+      writePending({
         metric: null,
         metrics: {},
         exit_code: null,
         timed_out: false,
         at: new Date().toISOString(),
       });
-      // Sibling write, same pairing as the normal path below: no checks ran,
-      // so no verdict exists — a stale failed verdict from the previous run
-      // must not attest this run's ledger entry.
-      setPendingChecksFailed(false);
       return {
         ok: false,
         error: `run_experiment could not start the benchmark: ${last.spawnError}`,
@@ -1297,10 +1277,6 @@ async function toolRunExperiment(
   if (existsSync(paths.checks) && last.exitCode === 0) {
     checks = await runChecks(paths.checks);
   }
-  // Persist the checks outcome for log_experiment's keep gate (see
-  // setPendingChecksFailed). No checks.sh / benchmark crashed → not failed.
-  setPendingChecksFailed(checks?.failed === true);
-
   // Benchmark failure must never be silent: when any repetition exited
   // non-zero or timed out, the metrics' reliability is in question — and when
   // the failure skipped checks.sh, no correctness verdict backs them at all.
@@ -1341,13 +1317,16 @@ async function toolRunExperiment(
 
   // Observation snapshot: what this run actually measured is now the only
   // quantitative story log_experiment can tell (binding gates below).
-  setPendingObservation({
-    metric: medianMetric,
-    metrics: aggMetrics,
-    exit_code: last.exitCode,
-    timed_out: last.timedOut,
-    at: new Date().toISOString(),
-  });
+  writePending(
+    {
+      metric: medianMetric,
+      metrics: aggMetrics,
+      exit_code: last.exitCode,
+      timed_out: last.timedOut,
+      at: new Date().toISOString(),
+    },
+    checks?.failed === true,
+  );
 
   const ret = {
     ok: true,
@@ -1401,7 +1380,12 @@ async function toolLogExperiment(
   // Harness trace before the gates: the edit happened regardless of whether
   // this log passes validation, so the fact is recorded either way.
   recordHarnessEdits(state.segment);
-  const status = String(args.status ?? "keep");
+  const status = args.status;
+  if (!isRunStatus(status))
+    return {
+      ok: false,
+      error: "invalid status; expected " + RUN_STATUSES.join(", "),
+    };
   const description = String(args.description ?? "");
   const metric = args.metric != null ? Number(args.metric) : null;
   if (!Number.isFinite(metric) && status !== "crash") {
@@ -1451,7 +1435,7 @@ async function toolLogExperiment(
   // keep gate: the just-run benchmark's checks failed → refuse keep. The
   // outcome is persisted by run_experiment (pendingChecksFailed), because the
   // ledger cannot know about a run that has not been logged yet.
-  if (status === "keep" && pendingChecksFailed()) {
+  if (status === "keep" && cfgAudit.pendingChecksFailed === true) {
     return {
       ok: false,
       error:
@@ -1468,7 +1452,7 @@ async function toolLogExperiment(
   // a self-serving declaration would pass (red test 2026-11-06: checks_failed
   // with no verdict on record landed and stamped checksFailed: true). Same
   // layer as the keep gate: before the audit, not subject to auditBypass.
-  if (status === "checks_failed" && !pendingChecksFailed()) {
+  if (status === "checks_failed" && cfgAudit.pendingChecksFailed !== true) {
     return {
       ok: false,
       error:
@@ -1480,7 +1464,7 @@ async function toolLogExperiment(
   // no-run log, a retyped metric and a post-observation fake crash all
   // landed). Fact gate — same layer as the keep gates, not subject to
   // auditBypass; the decision space (keep/discard/noop) is untouched.
-  const obs = readPendingObservation();
+  const obs = cfgAudit.pendingObservation;
   if (!obs) {
     return {
       ok: false,
@@ -1528,25 +1512,23 @@ async function toolLogExperiment(
     }
   }
   // Secondary-metric constraints: keep only if secondary metrics stay within
-  // maxPct% of the segment's first run (opt-in; auditBypass unlocks both this
+  // maxPct% of the segment's first measurement (opt-in; auditBypass unlocks both this
   // and the ledger audit, per ADR-5's single escape hatch).
+  let failedConstraint: LedgerRun["failedConstraint"];
   const constraintResults = [];
   if (
-    status === "keep" &&
+    (status === "keep" || status === "discard") &&
     constraints.length > 0 &&
     cfgAudit.auditBypass !== true
   ) {
-    const baselineRuns = state.runs[0]?.metrics ?? {};
+    const baselineRuns = state.runs.find(measuredBaseline)?.metrics ?? {};
     for (const c of constraints) {
       // The gate reads the observed aggregation, not the agent's transcription
       // (which may be absent): omitting metrics cannot skip a constraint, and
       // a fabricated value cannot pass one.
       const value = obs.metrics?.[c.name];
       const base = baselineRuns[c.name];
-      const limit =
-        base != null && Number.isFinite(base)
-          ? (base * Number(c.maxPct)) / 100
-          : null;
+      const limit = costLimit(base, c.maxPct);
       if (value == null || !Number.isFinite(value) || limit == null) {
         constraintResults.push({
           name: c.name,
@@ -1562,10 +1544,14 @@ async function toolLogExperiment(
         value,
         limit,
       });
+      if (!pass && status === "discard") {
+        failedConstraint = c;
+        break;
+      }
       if (!pass) {
         return {
           ok: false,
-          error: `constraint violation: secondary metric ${c.name}=${value} exceeds limit ${limit} (maxPct ${c.maxPct} of baseline ${base}). Widen the constraint or use status=discard.`,
+          error: `constraint violation: secondary metric ${c.name}=${value} exceeds limit ${limit} (maxPct ${c.maxPct} of baseline ${base}). Use status=discard with the same constraints to roll back.`,
         };
       }
     }
@@ -1577,10 +1563,12 @@ async function toolLogExperiment(
     type: "run",
     run: state.runs.length + 1,
     segment: state.segment,
-    status: status as RunStatus,
+    status,
     // null (not a 0 placeholder): a crash measured nothing and must not
     // pollute baseline/best/confidence downstream.
     metric: status === "crash" ? null : metric,
+    metrics: obs.metrics,
+    failedConstraint,
     commit: args.commit ?? null,
   };
   if (cfgAudit.auditBypass !== true) {
@@ -1594,7 +1582,7 @@ async function toolLogExperiment(
         v.code === "keep_without_improvement"
           ? "use status=discard (or checks_failed) instead of keep for a non-improving metric"
           : v.code === "discarded_improvement"
-            ? "this metric beats the retained value; only status=checks_failed may discard it"
+            ? "this metric beats the retained value; use checks_failed for failed checks or pass the violated constraints with discard"
             : v.code === "event_order"
               ? "run numbering/segment is inconsistent; consider /autoresearch:clear"
               : v.code === "commit_field"
@@ -1665,15 +1653,7 @@ async function toolLogExperiment(
   }
 
   const entry: LedgerRun = {
-    type: "run",
-    run: state.runs.length + 1,
-    segment: state.segment,
-    status: status as RunStatus,
-    metric: status === "crash" ? null : metric,
-    // The row records the observation itself, not the agent's transcription:
-    // every quantitative claim in the ledger is a measured fact (the
-    // transcription gate above only verifies an explicitly provided dict).
-    metrics: obs.metrics,
+    ...entryPrelim,
     asi,
     description,
     commit,
@@ -1744,17 +1724,9 @@ async function toolLogExperiment(
   // loudly instead; the stale snapshot is overwritten by the next run.
   let pendingResetError: string | null = null;
   try {
-    setPendingChecksFailed(false);
+    writePending(null);
   } catch (err) {
-    pendingResetError = `pendingChecksFailed: ${err instanceof Error ? err.message : String(err)}`;
-  }
-  try {
-    setPendingObservation(null);
-  } catch (err) {
-    const detail = `pendingObservation: ${err instanceof Error ? err.message : String(err)}`;
-    pendingResetError = pendingResetError
-      ? `${pendingResetError}; ${detail}`
-      : detail;
+    pendingResetError = err instanceof Error ? err.message : String(err);
   }
   if (pendingResetError) {
     process.stderr.write(
@@ -2028,7 +2000,7 @@ const TOOLS = [
       properties: {
         status: {
           type: "string",
-          enum: ["keep", "discard", "crash", "checks_failed", "noop"],
+          enum: RUN_STATUSES,
         },
         metric: {
           type: "number",
@@ -2043,7 +2015,7 @@ const TOOLS = [
         constraints: {
           type: "array",
           description:
-            'optional hard limits on secondary metrics when keeping, e.g. [{name: "memory_mb", maxPct: 105}]. Keep is rejected if the secondary metric exceeds maxPct% of the first run\'s value',
+            'optional hard limits on secondary metrics when keeping, e.g. [{name: "memory_mb", maxPct: 105}]. Keep is rejected if the secondary metric exceeds maxPct% of the first measured run\'s value. Repeat the constraints on discard to document a cost overrun',
         },
         asi: {
           type: "object",
@@ -2088,6 +2060,8 @@ const handlerFor: Record<
 // Transport loop
 // ---------------------------------------------------------------------------
 
+// Lifecycle operations share one worktree and one pending observation.
+let toolQueue = Promise.resolve();
 let buffer = "";
 // Line-framed JSON-RPC: input without a newline is invalid framing and would
 // otherwise grow the buffer without bound (broken or hostile client).
@@ -2133,7 +2107,8 @@ async function dispatch(raw: unknown) {
   // silently dropping it would leave a caller waiting on a response that
   // never comes (regression 2026-11-15).
   if (Array.isArray(raw)) {
-    for (const m of raw) await dispatch(m);
+    // Enqueue all members before the next input frame can enqueue a tool.
+    await Promise.all(raw.map(dispatch));
     return;
   }
   if (raw == null || typeof raw !== "object") {
@@ -2177,7 +2152,12 @@ async function dispatch(raw: unknown) {
       return;
     }
     try {
-      const out = await handler(args);
+      const request = toolQueue.then(() => handler(args));
+      toolQueue = request.then(
+        () => undefined,
+        () => undefined,
+      );
+      const out = await request;
       const text = typeof out === "string" ? out : JSON.stringify(out, null, 2);
       result(msg.id, { content: [{ type: "text", text }] });
     } catch (err) {
