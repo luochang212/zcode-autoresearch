@@ -1,22 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="zcode-autoresearch logo — a lightning bolt inside a loop arrow, symbolising fast autonomous experiment cycles">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Autoresearch — gold lightning bolt inside a loop arrow">
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1F2126"/>
-      <stop offset="1" stop-color="#121316"/>
+    <linearGradient id="tile" x2="0.35" y2="1">
+      <stop stop-color="#303542"/>
+      <stop offset="1" stop-color="#101218"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="0.3" y2="1">
-      <stop offset="0" stop-color="#F6DC8E"/>
-      <stop offset="1" stop-color="#E0A93E"/>
+    <linearGradient id="loop" gradientUnits="userSpaceOnUse" x1="48" y1="48" x2="208" y2="208">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#A5B2CA"/>
+    </linearGradient>
+    <linearGradient id="bolt" x2="0.25" y2="1">
+      <stop stop-color="#FFF19C"/>
+      <stop offset="0.5" stop-color="#FFD052"/>
+      <stop offset="1" stop-color="#FF9824"/>
     </linearGradient>
   </defs>
-
-  <!-- dark zcode-style tile -->
   <rect width="256" height="256" rx="56" fill="url(#tile)"/>
-
-  <!-- thin loop arrow: the experiment cycle, tight gap at 3 o'clock -->
-  <path d="M 190.8 148.4 A 66 66 0 1 1 190.8 107.6" fill="none" stroke="#B9BFC9" stroke-width="11" stroke-linecap="round"/>
-  <path d="M 196.3 124.7 L 179.2 109.3 L 201.1 102.1 Z" fill="#B9BFC9"/>
-
-  <!-- lightning bolt: speed of iteration, breathing room from the ring -->
-  <polygon points="143,79 103,137 125,137 117,177 160,119 136,119" fill="url(#gold)"/>
+  <path d="M200 153A76 76 0 1 1 193.8 90" fill="none" stroke="url(#loop)" stroke-width="14" stroke-linecap="round"/>
+  <path d="M176 96Q172 93 177 91L210 76Q215 74 214 80L210 115Q209 120 205 117Z" fill="url(#loop)"/>
+  <path transform="translate(128 128) scale(0.84 0.79) translate(-128 -128)" d="M143 68Q148 62 147 70L137 112H165Q171 112 167 117L113 188Q108 194 109 186L119 144H91Q85 144 89 139Z" fill="url(#bolt)"/>
 </svg>
