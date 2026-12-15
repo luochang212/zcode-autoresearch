@@ -20,5 +20,5 @@
 ## Git 钩子（husky + lint-staged）
 
 - **pre-commit**：对暂存文件自动跑 `eslint --fix`、`prettier --write`、`bash -n`。
-- **pre-push**：跑 typecheck + 全量测试（`git push --no-verify` 可跳过）。
+- **pre-push**：按待推送的所有 ref 判断。仅根 README、docs 下的 Markdown 和 assets 直属展示图片改动时跑仓库契约测试，其余情况跑 typecheck + 全量测试（`git push --no-verify` 可跳过）。
 - 首次克隆后 `npm install` 即安装开发工具并启用钩子。

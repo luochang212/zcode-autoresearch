@@ -1,5 +1,15 @@
-# Mirror CI before pushing (typecheck + tests). Bypass with `git push --no-verify`.
-# Lint/format/shell syntax already ran in pre-commit; this catches type errors
-# and test failures a step earlier than the CI run.
+# Git supplies one line per ref. Unknown bases and new branches get full checks.
+docs_only=false
+while read -r local_ref local_oid remote_ref remote_oid; do
+  if ! sh scripts/docs-only.sh "$remote_oid" "$local_oid"; then
+    docs_only=false
+    break
+  fi
+  docs_only=true
+done
+if [ "$docs_only" = true ]; then
+  npm run test:contract
+  exit $?
+fi
 npm run typecheck
 npm test

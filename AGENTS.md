@@ -74,4 +74,4 @@ openspec validate --strict <change>          # change 校验
 adrkit validate                              # 决策记录校验
 ```
 
-CI（GitHub Actions，`.github/workflows/ci.yml`）在 push/PR 时跑 lint + fmt:check + typecheck + adrkit/openspec validate（主规范与活动 change） + test，ubuntu / macOS / windows 三平台（Windows 分支代码无法在 Linux runner 上执行，macOS 覆盖 BSD userland 与 bash 3.2），Node 24；`concurrency` 取消同 ref 的旧运行。
+CI（GitHub Actions，`.github/workflows/ci.yml`）按 scripts/docs-only.sh 分流。仅展示文档和图片变更时检查文档格式和仓库契约。其余变更及手动触发时，Ubuntu 跑 lint + fmt:check + typecheck + adrkit/openspec validate（主规范与活动 change），并在 Ubuntu / macOS / Windows 三平台跑 npm test（Windows 分支代码无法在 Linux runner 上执行，macOS 覆盖 BSD userland 与 bash 3.2），Node 24；`concurrency` 取消同 ref 的旧运行。

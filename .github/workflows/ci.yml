@@ -16,29 +16,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if sh scripts/docs-only.sh "$BASE" "$GITHUB_SHA"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.diff.outputs.docs_only == 'true'
+        with:
+          node-version: 24
+      - name: Check documentation and marketplace contract
+        if: steps.diff.outputs.docs_only == 'true'
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/prettier'].version")
+          npx --yes "prettier@$version" --check README.md README_CN.md 'docs/**/*.md'
+          npm run test:contract
+
   lint-and-test:
-    name: lint + test (${{ matrix.os }}, node ${{ matrix.node-version }})
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
+    name: lint + test (${{ matrix.os }}, node 24)
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # Windows is a supported user platform: bash resolution, taskkill and
-        # path normalization have their own branches, unreachable on Linux.
-        # macOS is too: /bin/bash is 3.2 and the userland is BSD, so the
-        # POSIX branches get their only non-Linux exercise here (the repo is
-        # public, so hosted macOS runners are free).
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node-version: [24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run fmt:check
-      - run: npm run typecheck
-      - run: npx adrkit validate
-      - run: npx openspec validate --all --strict
+          node-version: 24
+          cache: ${{ runner.os == 'Linux' && 'npm' || '' }}
+      - name: Install dev tools and run static checks
+        if: runner.os == 'Linux'
+        run: |
+          sh tests/docs-only.sh
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run fmt:check
+          npm run typecheck
+          npx adrkit validate
+          npx openspec validate --all --strict
+      # Both suites use only Node built-ins. Keep native Git, Bash and path coverage.
       - run: npm test
