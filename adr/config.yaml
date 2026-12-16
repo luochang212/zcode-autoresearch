@@ -17,7 +17,7 @@ workflows:
   - propose
   - record
   - validate
-installed-with: 0.38.0
+installed-with: 0.40.0
 
 # Optional per-status conventions. These are hints for writers and agents;
 # validate does not enforce them (it cannot check prose).
